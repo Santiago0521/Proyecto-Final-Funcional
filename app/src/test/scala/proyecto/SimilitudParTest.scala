@@ -61,4 +61,133 @@ class SimilitudParTest extends AnyFunSuite {
     assert(detectarDirectoPar(c2, 3, 0.3, 5, 2) == directo)
     assert(detectarConIndicePar(c2, 3, 0.3, 5, 2) == directo)
   }
+
+  // Tests Nuevos de huellasPar
+  
+  
+  
+  // Tests Nuevos de similitudesPar
+  
+  
+  
+  // Tests Nuevos de fusionar
+  
+
+  
+  // Tests Nuevos de indiceInvertidoPar
+
+
+
+  // Tests Nuevos de detectarDirectoPar
+  test("detectarDirectoPar: un corpus vacío no produce resultados") {
+    val c: Corpus = Vector.empty
+
+    assert(detectarDirectoPar(c, 2, 0.1, 5, 2).isEmpty)
+  }
+
+  test("detectarDirectoPar: un único documento no genera comparaciones") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol", "brilla", "hoy"))
+    )
+
+    assert(detectarDirectoPar(c, 2, 0.0, 5, 2).isEmpty)
+  }
+
+  test("detectarDirectoPar: dos documentos idénticos tienen similitud uno") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol", "brilla", "hoy")),
+      ("d1", Vector("sol", "brilla", "hoy"))
+    )
+
+    assert(detectarDirectoPar(c, 2, 1.0, 5, 2) ==
+      Vector((0, 1, 1.0)))
+  }
+
+  test("detectarDirectoPar: conserva parejas con similitud cero cuando el umbral es cero") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol", "brilla", "hoy")),
+      ("d1", Vector("luna", "duerme", "noche"))
+    )
+
+    assert(detectarDirectoPar(c, 2, 0.0, 5, 2) ==
+      Vector((0, 1, 0.0)))
+  }
+
+  test("detectarDirectoPar: filtra, ordena y limita los resultados independientemente del corte") {
+    val c: Corpus = Vector(
+      ("d0", Vector("a", "b", "c", "d")),
+      ("d1", Vector("a", "b", "c", "x")),
+      ("d2", Vector("a", "b", "y", "z")),
+      ("d3", Vector("m", "n", "o", "p"))
+    )
+
+    val esperado: Vector[Medicion] = Vector(
+      (0, 1, 0.5),
+      (0, 2, 0.2)
+    )
+
+    assert(detectarDirectoPar(c, 2, 0.15, 2, 1) == esperado)
+    assert(detectarDirectoPar(c, 2, 0.15, 2, 100) == esperado)
+  }
+
+  // Tests Nuevos de detectarConIndicePar
+
+  test("detectarConIndicePar: un corpus vacío no produce resultados") {
+    val c: Corpus = Vector.empty
+
+    assert(detectarConIndicePar(c, 2, 0.1, 5, 2).isEmpty)
+  }
+
+  test("detectarConIndicePar: documentos sin fragmentos no generan candidatas") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol")),
+      ("d1", Vector("sol")),
+      ("d2", Vector("luna"))
+    )
+
+    assert(detectarConIndicePar(c, 2, 0.1, 5, 2).isEmpty)
+  }
+
+  test("detectarConIndicePar: dos documentos idénticos tienen similitud uno") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol", "brilla", "hoy")),
+      ("d1", Vector("sol", "brilla", "hoy"))
+    )
+
+    assert(detectarConIndicePar(c, 2, 1.0, 5, 2) ==
+      Vector((0, 1, 1.0)))
+  }
+
+  test("detectarConIndicePar: no incluye documentos sin fragmentos compartidos") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol", "brilla", "hoy")),
+      ("d1", Vector("luna", "duerme", "noche")),
+      ("d2", Vector("mar", "mueve", "olas"))
+    )
+
+    assert(detectarConIndicePar(c, 2, 0.1, 5, 2).isEmpty)
+  }
+
+  test("detectarConIndicePar: conserva los resultados y el orden para distintos cortes") {
+    val c: Corpus = Vector(
+      ("d0", Vector("a", "b", "c", "d")),
+      ("d1", Vector("a", "b", "c", "x")),
+      ("d2", Vector("a", "b", "y", "z")),
+      ("d3", Vector("m", "n", "o", "p"))
+    )
+
+    val esperado: Vector[Medicion] = Vector(
+      (0, 1, 0.5),
+      (0, 2, 0.2),
+      (1, 2, 0.2)
+    )
+
+    assert(detectarConIndicePar(c, 2, 0.15, 10, 1) == esperado)
+    assert(detectarConIndicePar(c, 2, 0.15, 10, 100) == esperado)
+
+    assert(
+      detectarConIndicePar(c, 2, 0.15, 10, 1) ==
+      detectarDirectoPar(c, 2, 0.15, 10, 1)
+    )
+  }
 }
