@@ -63,12 +63,91 @@ class SimilitudParTest extends AnyFunSuite {
   }
 
   // Tests Nuevos de huellasPar
-  
-  
-  
+    test("huellasPar: funciona con un corpus vacío") {
+    val c: Corpus = Vector.empty
+
+    assert(huellasPar(c, 3) == huellas(c, 3))
+  }
+
+  test("huellasPar: funciona con un único documento") {
+    val c: Corpus = Vector(
+      ("d0", Vector("sol", "brilla", "hoy"))
+    )
+
+    assert(huellasPar(c, 2) == huellas(c, 2))
+  }
+
+  test("huellasPar: conserva el orden de los documentos") {
+    val c: Corpus = Vector(
+      ("d0", Vector("gato", "duerme", "casa")),
+      ("d1", Vector("perro", "corre", "parque")),
+      ("d2", Vector("ave", "vuela", "cielo")),
+      ("d3", Vector("pez", "nada", "agua"))
+    )
+
+    assert(huellasPar(c, 2) == huellas(c, 2))
+  }
+
+  test("huellasPar: funciona con una cantidad impar de documentos") {
+    val c: Corpus = Vector(
+      ("d0", Vector("a", "b", "c")),
+      ("d1", Vector("d", "e", "f")),
+      ("d2", Vector("g", "h", "i"))
+    )
+
+    assert(huellasPar(c, 2) == huellas(c, 2))
+  }
+
+  test("huellasPar: funciona con una cantidad par de documentos") {
+    val c: Corpus = Vector(
+      ("d0", Vector("a", "b", "c")),
+      ("d1", Vector("a", "d", "e")),
+      ("d2", Vector("f", "g", "h")),
+      ("d3", Vector("f", "i", "j"))
+    )
+
+    assert(huellasPar(c, 2) == huellas(c, 2))
+  }
+
   // Tests Nuevos de similitudesPar
-  
-  
+    test("similitudesPar: funciona con un vector de parejas vacío") {
+    val hs = huellas(c1, 3)
+    val ps: Vector[Pareja] = Vector.empty
+
+    assert(similitudesPar(hs, ps, 2) == similitudes(hs, ps))
+  }
+
+  test("similitudesPar: funciona con una sola pareja") {
+    val hs = huellas(c1, 3)
+    val ps = Vector((0, 1))
+
+    assert(similitudesPar(hs, ps, 1) == similitudes(hs, ps))
+  }
+
+  test("similitudesPar: funciona con corte igual a uno") {
+    val hs = huellas(c2, 3)
+    val ps = parejas(c2.length)
+
+    assert(similitudesPar(hs, ps, 1) == similitudes(hs, ps))
+  }
+
+  test("similitudesPar: funciona con corte mayor que las parejas") {
+    val hs = huellas(c2, 3)
+    val ps = parejas(c2.length)
+
+    assert(similitudesPar(hs, ps, 100) == similitudes(hs, ps))
+  }
+
+  test("similitudesPar: conserva el orden con diferentes cortes") {
+    val hs = huellas(c2, 3)
+    val ps = parejas(c2.length)
+
+    val esperado = similitudes(hs, ps)
+
+    assert(similitudesPar(hs, ps, 1) == esperado)
+    assert(similitudesPar(hs, ps, 2) == esperado)
+    assert(similitudesPar(hs, ps, 100) == esperado)
+  }
   
   // Tests Nuevos de fusionar
   
