@@ -1,383 +1,213 @@
-# Corrección
+# Informe de corrección
 
-## 1. Corrección de las funciones secuenciales
+## 1. Especificación y precondiciones
 
-La solución secuencial busca calcular la similitud entre documentos mediante sus fragmentos de palabras consecutivas. Para ello, primero se normaliza el texto, después se construyen las huellas de los documentos y finalmente se calcula la similitud entre las parejas.
+El corpus y sus palabras se reciben normalizados por el programa llamador, salvo
+en `normalizar`. Para las mediciones, cada pareja debe contener índices válidos
+de `hs`. El tamaño de fragmento válido es `k >= 1`; `fragmentos` devuelve vacío
+para `k <= 0`. El ranking usa umbral inclusivo (`similitud >= umbral`) y
+`take(p)`, por lo que `p <= 0` produce un vector vacío.
 
-### 1.1. Función `normalizar`
+## 2. Corrección de las funciones secuenciales
 
-La función `normalizar` recibe una cadena de texto y devuelve un vector de palabras normalizadas.
+### `normalizar`
 
-Primero convierte todos los caracteres a minúsculas utilizando `toLowerCase`. Después reemplaza conceptualmente los caracteres que no sean letras o números como separadores, mediante la expresión regular `[^\\p{L}\\p{N}]+`. Finalmente, elimina las cadenas vacías y convierte el resultado en un vector.
+`toLowerCase(Locale.ROOT)` aplica minúsculas sin depender de la configuración
+regional del equipo. La expresión regular `[^\p{L}\p{N}]+` identifica uno o más
+caracteres que no sean letras Unicode ni dígitos y los trata como separadores.
+`split` divide el texto y `filter(_.nonEmpty)` elimina los tokens vacíos. Por
+tanto, cada elemento resultante es una secuencia no vacía de letras o dígitos
+en minúsculas; no se conserva puntuación.
 
-La función cumple su propósito porque cada palabra del resultado está en minúsculas y los separadores no producen elementos vacíos.
+Ejemplo: `normalizar("¡Hola, Mundo! 123")` da
+`Vector("hola", "mundo", "123")`.
 
-Por ejemplo:
+### `fragmentos`
 
-```scala
-normalizar("¡Hola, Mundo! 123")
-```
+Para una entrada de longitud `t` y `k > 0`, `sliding(k)` produce ventanas
+consecutivas de ancho `k`, avanzando una posición cada vez. Si `t < k`, no hay
+ventanas completas y el resultado es vacío. Si `t >= k`, los comienzos posibles
+son las posiciones `0` a `t-k`, inclusive; por tanto, el número de ventanas es
+`t-k+1`. La conversión de cada ventana a `Vector` conserva su orden.
 
-Produce:
+Esta función está implementada con `sliding`, no con recursión explícita. El
+resultado cumple la especificación funcional, pero la técnica no cumple el
+requisito del enunciado de resolverla recursivamente.
 
-```scala
-Vector("hola", "mundo", "123")
-```
+### `huella` y `huellas`
 
-### 1.2. Función `fragmentos`
+`huella(d,k)` convierte el vector de ventanas en un `Set`. Un conjunto elimina
+repeticiones y conserva exactamente los fragmentos distintos del documento.
+`huellas` aplica esa transformación con `map`, que produce una salida por
+documento y conserva el orden del corpus.
 
-La función `fragmentos` recibe un vector de palabras y un tamaño `k`, y devuelve todos los fragmentos de exactamente `k` palabras consecutivas.
+Sea `m = max(0, t-k+1)` el número de ventanas generadas, y sea `u` el número de
+ventanas distintas. Como la huella es el conjunto de esas ventanas:
 
-Si `k` es menor o igual a cero, o si el documento contiene menos de `k` palabras, devuelve un vector vacío. En caso contrario, utiliza `sliding(k)` para obtener las ventanas consecutivas.
+$$
+|H_k(d)| = u \le m.
+$$
 
-Su corrección se puede justificar mediante inducción estructural sobre la longitud del vector de palabras.
+La igualdad se cumple si y solo si todas las ventanas generadas son distintas,
+es decir, si y solo si el documento no repite ningún fragmento de tamaño `k`.
+Para `t < k`, `m = 0`, la huella es vacía y la propiedad también se cumple.
 
-**Caso base:**
+### `jaccard`
 
-Si el vector tiene menos de `k` palabras, no es posible construir ningún fragmento de tamaño `k`. La función devuelve `Vector.empty`, que es el resultado correcto.
+`interseccion = (h1 intersect h2).size` calcula `|h1 ∩ h2|`.
+`union = h1.size + h2.size - interseccion` aplica
+`|A ∪ B| = |A| + |B| - |A ∩ B|`. Si la unión es vacía, la función devuelve el
+valor definido por el enunciado, `0.0`; en otro caso divide la intersección
+convertida a `Double` por la unión. El resultado está entre cero y uno.
 
-**Paso inductivo:**
+### `parejas`
 
-Supongamos que la función obtiene correctamente todos los fragmentos de tamaño `k` para un vector de palabras. Al agregar una palabra al final del vector, se conserva el orden de las ventanas anteriores y aparece una nueva ventana de tamaño `k` cuando la longitud alcanza el tamaño necesario.
+Los generadores `i <- 0 until n` y `j <- i + 1 until n` producen exactamente
+los pares que cumplen `0 <= i < j < n`. Cada combinación aparece una sola vez,
+en orden lexicográfico. La cardinalidad es
+`sum(i=0..n-2)(n-i-1) = n(n-1)/2`; para `n <= 1`, el resultado es vacío.
 
-Por lo tanto, la operación de ventanas consecutivas permite obtener todos los fragmentos posibles sin omitir posiciones.
+### `similitudes`
 
-En consecuencia, para un documento de longitud `t`, el número de fragmentos generados es:
+El `map` procesa cada pareja `(i,j)` en el orden recibido y construye
+`(i,j,jaccard(hs(i),hs(j)))`. Por ello, hay una medición por pareja y se
+conserva la secuencia de entrada. La función presupone que los índices son
+válidos para `hs`; no valida parejas externas mal formadas.
 
-\[
-F(t,k)=
-\begin{cases}
-0 & \text{si } t<k \text{ o } k\leq 0\\
-t-k+1 & \text{si } t\geq k
-\end{cases}
-\]
+### `indiceInvertido`
 
-De esta expresión se obtiene la propiedad exigida:
+`zipWithIndex` asocia a cada huella su posición original. El `foldLeft` externo
+recorre los documentos y el interno sus fragmentos; `updated` agrega la
+posición al conjunto del fragmento. Como las huellas son conjuntos, cada
+documento se registra una sola vez por fragmento. Al finalizar, para cualquier
+fragmento `g`, el conjunto asociado es exactamente
+`{i | g pertenece a hs(i)}`.
 
-\[
-|F(t,k)|\leq t-k+1
-\]
+### `parejasCandidatas`
 
-cuando \(t\geq k\).
+Para cada conjunto invertido, el `for` genera todas las combinaciones de
+documentos y el filtro `i < j` retiene una sola orientación y excluye
+autoparejas. `distinct` elimina parejas que comparten más de un fragmento;
+`sorted` las entrega sin duplicados y en orden lexicográfico. Así se obtienen
+exactamente las parejas con intersección no vacía de huellas.
 
-### 1.3. Función `huella`
+### `ranking`
 
-La función `huella` recibe un documento y construye el conjunto de sus fragmentos utilizando `fragmentos`.
+El filtro retiene las mediciones con similitud mayor o igual al umbral. La
+clave `(-similitud, i, j)` ordena de mayor a menor similitud y resuelve empates
+por índices crecientes, de manera determinista. `take(p)` limita la salida a
+los primeros `p` elementos.
 
-Después convierte el vector obtenido en un conjunto mediante `toSet`. Esto permite que los fragmentos repetidos se almacenen una sola vez.
-
-La función es correcta porque la huella representa precisamente el conjunto de fragmentos distintos que aparecen en el documento.
-
-### 1.4. Función `huellas`
-
-La función `huellas` aplica la función `huella` a cada documento del corpus mediante `map`.
-
-Como `map` conserva el orden de los elementos, cada posición del vector resultante corresponde a la posición del documento original.
-
-Por lo tanto, se obtiene una huella por cada documento y se conserva la correspondencia entre las posiciones del corpus y sus huellas.
-
-### 1.5. Función `jaccard`
-
-La función `jaccard` debe calcular el índice de Jaccard entre dos huellas. Este índice corresponde al tamaño de la intersección dividido entre el tamaño de la unión:
-
-\[
-J(A,B)=\frac{|A\cap B|}{|A\cup B|}
-\]
-
-Cuando ambas huellas están vacías, el resultado definido por el enunciado es cero, evitando una división por cero.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`. Por tanto, su comportamiento está especificado, pero falta completar su implementación para verificarlo.
-
-### 1.6. Función `parejas`
-
-La función `parejas` debe generar todas las parejas de posiciones distintas del corpus, cumpliendo que \(i<j\).
-
-El número total de parejas que se deben generar para un corpus de tamaño \(n\) es:
-
-\[
-P(n)=\frac{n(n-1)}{2}
-\]
-
-Cada pareja debe aparecer una sola vez y el resultado debe conservar el orden establecido.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-### 1.7. Función `similitudes`
-
-La función `similitudes` debe calcular el índice de Jaccard para cada pareja recibida, utilizando las huellas correspondientes a sus posiciones.
-
-El resultado debe contener una medición por cada pareja y conservar exactamente el mismo orden del vector de entrada.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-### 1.8. Función `indiceInvertido`
-
-La función `indiceInvertido` debe construir un mapa que asocie cada fragmento con el conjunto de posiciones de los documentos donde aparece.
-
-Cada posición representa el índice del documento dentro del vector de huellas. Como se utilizan conjuntos, un mismo fragmento no debe registrar dos veces un documento.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-### 1.9. Función `parejasCandidatas`
-
-La función `parejasCandidatas` obtiene las parejas de documentos que comparten al menos un fragmento.
-
-Para ello, recorre los conjuntos de documentos asociados a cada entrada del índice y genera las parejas que cumplen \(i<j\).
-
-Como una misma pareja puede compartir varios fragmentos, se utiliza `distinct` para eliminar duplicados. Finalmente, `sorted` ordena las parejas.
-
-La función es correcta porque incluye únicamente parejas que comparten al menos un fragmento, evita repetirlas y entrega un resultado ordenado.
-
-### 1.10. Función `ranking`
-
-La función `ranking` recibe las mediciones, un umbral y una cantidad máxima de resultados.
-
-Primero conserva las mediciones cuya similitud es mayor o igual al umbral. Después ordena los resultados de mayor a menor similitud. Cuando hay empates, utiliza las posiciones de los documentos para establecer un orden determinista.
-
-Finalmente, `take(p)` limita la cantidad de resultados.
-
-De esta manera, el resultado contiene las mediciones que cumplen el umbral, ordenadas correctamente y limitadas a la cantidad solicitada.
-
-### 1.11. Función `detectarDirecto`
-
-La solución directa realiza cuatro operaciones:
-
-1. Calcula las huellas de todos los documentos.
-2. Genera todas las parejas posibles.
-3. Calcula la similitud de cada pareja.
-4. Aplica el ranking para obtener los resultados finales.
-
-Su corrección depende de que las funciones auxiliares produzcan las huellas, parejas y mediciones especificadas.
-
-### 1.12. Función `detectarConIndice`
-
-La solución con índice realiza las siguientes operaciones:
-
-1. Calcula las huellas de los documentos.
-2. Construye el índice invertido.
-3. Obtiene las parejas candidatas.
-4. Calcula las similitudes de esas parejas.
-5. Aplica el ranking.
-
-Esta solución evita calcular las similitudes de las parejas que no comparten ningún fragmento.
-
-## 2. Propiedades de corrección
-
-### 2.1. Cantidad máxima de fragmentos de una huella
-
-Sea un documento de longitud \(t\) y un tamaño de fragmento \(k\).
-
-Cada fragmento está formado por \(k\) palabras consecutivas. La primera ventana comienza en la posición cero y la última ventana completa comienza en la posición \(t-k\).
-
-Por tanto, el número de ventanas posibles es:
-
-\[
-(t-k)+1=t-k+1
-\]
-
-La función `fragmentos` genera estas ventanas mediante `sliding(k)`. Posteriormente, `huella` convierte el resultado en un conjunto, por lo que los fragmentos repetidos se cuentan una sola vez.
-
-En consecuencia:
-
-\[
-|\operatorname{huella}(d,k)|\leq t-k+1
-\]
-
-para \(t\geq k\).
-
-Si \(t<k\), la huella es vacía.
-
-### 2.2. Las parejas que no son candidatas tienen similitud cero
-
-Sean dos documentos con huellas \(H_i\) y \(H_j\).
-
-Si la pareja no aparece entre las parejas candidatas, significa que no comparte ningún fragmento. Por lo tanto:
-
-\[
-H_i\cap H_j=\varnothing
-\]
-
-Aplicando el índice de Jaccard:
-
-\[
-J(H_i,H_j)=
-\frac{|H_i\cap H_j|}{|H_i\cup H_j|}
-\]
-
-Si la unión no es vacía, la intersección tiene tamaño cero y, por tanto:
-
-\[
-J(H_i,H_j)=0
-\]
-
-Si ambas huellas están vacías, la definición de la función también establece que el resultado es cero.
-
-Por consiguiente, toda pareja que no sea candidata tiene similitud cero.
-
-### 2.3. Equivalencia entre la solución directa y la solución con índice
-
-La solución directa calcula la similitud de todas las parejas de documentos.
-
-La solución con índice calcula únicamente las parejas candidatas, es decir, aquellas que comparten al menos un fragmento.
-
-Según la propiedad anterior, todas las parejas que no son candidatas tienen similitud cero.
-
-Por lo tanto, si el umbral de similitud es estrictamente positivo, esas parejas no pueden formar parte del ranking, porque no cumplen la condición de alcanzar el umbral.
-
-Así, ambas soluciones producen el mismo conjunto de mediciones relevantes y, al utilizar la misma función `ranking`, producen el mismo resultado ordenado.
-
-La condición de umbral positivo es importante: si el umbral fuera cero o negativo, las parejas con similitud cero también podrían entrar en el ranking de la solución directa.
-
-## 3. Corrección de las funciones paralelas
-
-La versión paralela debe producir exactamente los mismos resultados que la versión secuencial. Para conseguirlo, se utilizan operaciones paralelas que dividen el trabajo sin modificar el orden ni la correspondencia de los datos.
-
-### 3.1. Función `huellasPar`
-
-La función `huellasPar` divide el corpus en dos mitades utilizando `take` y `drop`.
-
-Después calcula las huellas de ambas mitades mediante `parallel`, de manera que los dos cálculos se ejecutan concurrentemente.
-
-Finalmente, concatena los resultados con `++`.
-
-La función es correcta porque cada documento pertenece a una sola mitad, se calcula su huella mediante la misma función secuencial `huella` y la concatenación conserva el orden original del corpus.
-
-Por tanto:
-
-\[
-\operatorname{huellasPar}(c,k)=\operatorname{huellas}(c,k)
-\]
-
-### 3.2. Función `similitudesPar`
-
-La función `similitudesPar` utiliza la estrategia de dividir y vencer.
-
-**Caso base:**
-
-Cuando el número de parejas es menor o igual al corte, o cuando queda una sola pareja o ninguna, se utiliza directamente la función secuencial `similitudes`.
-
-**Paso recursivo:**
-
-Cuando el número de parejas supera el corte, el vector se divide en dos mitades. Ambas se procesan recursivamente mediante `parallel`.
-
-Finalmente, los resultados se concatenan en el mismo orden de las parejas originales.
-
-La función es correcta porque cada pareja se procesa una sola vez, las llamadas recursivas trabajan sobre partes independientes del vector y la concatenación conserva el orden.
-
-Por tanto:
-
-\[
-\operatorname{similitudesPar}(hs,ps,corte)
-=
-\operatorname{similitudes}(hs,ps)
-\]
-
-### 3.3. Función `fusionar`
-
-La función `fusionar` debe unir dos índices invertidos.
-
-Cuando un fragmento aparece en ambos índices, debe combinar los conjuntos de posiciones de documentos mediante la unión de conjuntos. Cuando aparece en uno solo, debe conservar su información.
-
-La unión de conjuntos es asociativa y conmutativa:
-
-\[
-(A\cup B)\cup C=A\cup(B\cup C)
-\]
-
-\[
-A\cup B=B\cup A
-\]
-
-Estas propiedades permiten combinar índices parciales sin depender del orden de las operaciones.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-### 3.4. Función `indiceInvertidoPar`
-
-La función `indiceInvertidoPar` debe construir índices parciales sobre las huellas y después combinarlos mediante `fusionar`.
-
-La principal condición de corrección es que las posiciones de los documentos se mantengan respecto al corpus completo.
-
-En particular, los documentos de la mitad derecha deben conservar sus posiciones originales. Si se construye el índice sobre una mitad que comienza en cero, sus posiciones deben desplazarse para representar correctamente el vector completo.
-
-La unión de los índices parciales debe producir el mismo mapa que la función secuencial:
-
-\[
-\operatorname{indiceInvertidoPar}(hs)
-=
-\operatorname{indiceInvertido}(hs)
-\]
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-### 3.5. Función `detectarDirectoPar`
-
-La función `detectarDirectoPar` debe realizar la detección directa utilizando las funciones paralelas para calcular las huellas y las similitudes.
-
-La estrategia consiste en mantener las mismas operaciones de la solución directa secuencial, sustituyendo las etapas correspondientes por sus versiones paralelas.
-
-Como las versiones paralelas deben conservar los resultados y el orden de las versiones secuenciales, el ranking final debe ser equivalente.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-### 3.6. Función `detectarConIndicePar`
-
-La función `detectarConIndicePar` debe ejecutar la solución basada en índice invertido utilizando las etapas paralelas.
-
-Su corrección depende de que la construcción del índice paralelo conserve las posiciones de los documentos, que las parejas candidatas sean las mismas que en la versión secuencial y que las mediciones mantengan el mismo orden.
-
-De esta manera, al aplicar el mismo ranking, el resultado debe coincidir con el de la solución secuencial.
-
-**Estado de implementación:** en el código compartido, esta función todavía aparece como `???`.
-
-## 4. Pruebas de corrección
-
-Para comprobar el comportamiento de las funciones paralelas se utiliza el archivo `SimilitudParTest.scala`.
-
-Las pruebas comparan los resultados paralelos con los resultados secuenciales utilizando dos corpus de ejemplo.
-
-### 4.1. Prueba de `huellasPar`
-
-Se comprueba que las huellas paralelas sean iguales a las secuenciales para los corpus `c1` y `c2`, utilizando fragmentos de tamaño tres.
-
-Esto permite verificar que la división del corpus no modifica las huellas ni el orden de los documentos.
-
-### 4.2. Prueba de `similitudesPar`
-
-Se calcula la similitud de todas las parejas del corpus `c2`.
-
-Se realizan dos comprobaciones: una utilizando un corte de uno y otra utilizando un corte de cien.
-
-Esto permite comprobar el comportamiento de la estrategia recursiva con diferentes tamaños de corte y verificar que el resultado coincide con la versión secuencial.
-
-### 4.3. Prueba de `fusionar`
-
-Se utilizan dos índices pequeños que contienen un fragmento compartido y otro que aparece únicamente en uno de ellos.
-
-Se comprueba que los documentos asociados al fragmento compartido se unan correctamente y que fusionar un índice con uno vacío conserve el índice original.
-
-### 4.4. Prueba de `indiceInvertidoPar`
-
-Se comparan los índices invertidos paralelos y secuenciales para los dos corpus de prueba.
-
-Con esto se busca comprobar que la construcción paralela conserve los fragmentos y las posiciones correspondientes a los documentos.
-
-### 4.5. Prueba de detección
-
-Finalmente, se comparan las cuatro versiones de detección:
-
-- Detección directa secuencial.
-- Detección con índice secuencial.
-- Detección directa paralela.
-- Detección con índice paralela.
-
-La prueba utiliza el corpus `c2`, un tamaño de fragmento de tres, un umbral de `0.3` y un máximo de cinco resultados. Se verifica que las cuatro versiones produzcan exactamente el mismo vector de mediciones.
-
-## 5. Conclusión
-
-La corrección de la solución se fundamenta en que cada documento se representa mediante el conjunto de sus fragmentos consecutivos, y que la similitud entre dos documentos se calcula utilizando el índice de Jaccard.
-
-La solución directa considera todas las parejas, mientras que la solución con índice invertido evita comparar aquellas que no comparten fragmentos. Cuando el umbral es positivo, ambas estrategias producen el mismo ranking porque las parejas descartadas tienen similitud cero.
-
-Por otra parte, la versión paralela divide el trabajo en partes independientes y combina sus resultados conservando el orden y la correspondencia de los documentos. Las pruebas de contrato permiten comprobar la equivalencia entre las implementaciones secuenciales y paralelas.
-
+### `detectarDirecto` y `detectarConIndice`
+
+`detectarDirecto` calcula las huellas, genera todas las parejas, mide cada una
+y aplica el ranking. Por composición, devuelve el ranking especificado.
+
+`detectarConIndice` reemplaza la enumeración total por las parejas candidatas.
+Esto es equivalente a la versión directa cuando `umbral > 0`: las parejas
+omitidas tienen similitud cero y no pasan el filtro.
+
+**Límite importante de la implementación actual:** con `umbral <= 0`, las
+parejas no candidatas también pueden pertenecer al ranking directo, porque su
+similitud cero alcanza el umbral. La función con índice las omite de todas
+formas. Por ello, `detectarConIndice` y `detectarDirecto` no están garantizadas
+como equivalentes para umbral cero o negativo. El mismo límite se aplica a
+`detectarConIndicePar`. Los dos algoritmos sí coinciden para el caso requerido
+usual de umbral estrictamente positivo.
+
+## 3. Propiedad de descarte del índice
+
+Una pareja `(i,j)` es candidata si y solo si existe un fragmento `g` presente
+en ambas huellas. Por contraposición, si no es candidata, entonces
+`H_k(d_i) ∩ H_k(d_j) = ∅`. Si la unión es no vacía, el numerador de Jaccard es
+cero; si ambas huellas son vacías, la definición especial también da cero.
+Luego:
+
+$$
+(i,j)\text{ no candidata}\ \Longrightarrow\
+J(H_k(d_i),H_k(d_j))=0.
+$$
+
+Para `umbral > 0`, ninguna pareja descartada puede pasar el filtro del ranking.
+Las parejas candidatas reciben en ambas versiones la misma similitud, y ambas
+usan el mismo `ranking`; por consiguiente, los rankings son iguales. Esta
+demostración no se extiende a `umbral <= 0` por el motivo descrito arriba.
+
+## 4. Corrección de las funciones paralelas
+
+### `huellasPar`
+
+`take(mitad)` y `drop(mitad)` particionan el corpus sin solapamiento y sin
+omitir documentos. Cada rama calcula `huella` sobre su parte; `parallel`
+espera ambas ramas y `++` concatena primero la izquierda. Así, documento y
+posición quedan alineados con la versión secuencial:
+
+$$
+\operatorname{huellasPar}(c,k)=\operatorname{huellas}(c,k).
+$$
+
+### `similitudesPar`
+
+Si `ps.length <= corte` o queda como máximo una pareja, se llama a la función
+secuencial. En otro caso, `take(mitad)` y `drop(mitad)` forman una partición
+disjunta que cubre todo `ps`. Por inducción estructural sobre la longitud de
+`ps`, cada pareja se calcula exactamente una vez; el paso inductivo concatena
+primero el resultado izquierdo y luego el derecho, conservando el orden.
+
+La recursión termina: para toda entrada con más de una pareja, ambas mitades
+tienen menos elementos que la entrada. El guard `ps.length <= 1` garantiza
+terminación incluso si se entrega un corte no positivo, aunque ese corte puede
+generar muchas tareas y no es recomendable.
+
+### `fusionar`
+
+El `foldLeft` recorre las entradas de `i2`. Para cada fragmento combina el
+conjunto anterior (o el conjunto vacío si aún no existe) con el conjunto nuevo.
+La operación es la unión de conjuntos, por lo que conserva los documentos de
+ambos índices y no duplica posiciones.
+
+### `indiceInvertidoPar`
+
+La mitad izquierda mantiene sus índices desde cero. El índice de la mitad
+derecha se construye localmente, por lo que cada posición se desplaza en
+`mitad`; el conjunto desplazado queda en las coordenadas del corpus original.
+`fusionar` une luego las listas de documentos de fragmentos comunes. Cada
+documento queda asociado a sus fragmentos originales y a su índice original;
+por tanto:
+
+$$
+\operatorname{indiceInvertidoPar}(hs)=\operatorname{indiceInvertido}(hs).
+$$
+
+Esto también funciona con tamaños pares e impares y con un vector vacío.
+
+### `detectarDirectoPar` y `detectarConIndicePar`
+
+La primera reemplaza `huellas` y `similitudes` por sus variantes paralelas,
+manteniendo las mismas parejas y el mismo ranking. La segunda hace lo mismo
+para las huellas, el índice y las similitudes candidatas. Por los argumentos
+anteriores, cada etapa paralela conserva los datos y el orden requeridos. La
+segunda solución comparte la salvedad de umbral `<= 0` de la versión secuencial
+con índice.
+
+## 5. Pruebas existentes y cobertura pendiente
+
+Las pruebas están en `app/src/test/scala/proyecto/SimilitudTest.scala` y
+`SimilitudParTest.scala`. Incluyen ejemplos del enunciado, casos límite
+(entradas vacías, huellas vacías, una o varias parejas), comparación entre
+versiones y cortes distintos. En particular, `similitudesPar` tiene un caso
+explícito con cinco parejas y una división impar; `indiceInvertidoPar` se
+compara con el índice secuencial en corpus con cantidades par e impar de
+documentos.
+
+La rúbrica exige cinco casos propios por función. La suite actual aún no llega
+a cinco casos propios para todas: entre las secuenciales, falta ampliar sobre
+todo `jaccard`, `parejas`, `similitudes` e `indiceInvertido`; entre las
+paralelas, `fusionar` e `indiceInvertidoPar` también tienen menos de cinco
+casos propios. Las comparaciones generales no sustituyen esos casos
+individuales. Deben agregarse pruebas específicas antes de afirmar que se
+cumple ese mínimo.
+
+También debe agregarse un caso de equivalencia entre detector directo y con
+índice para el umbral positivo, y una prueba que documente o corrija el
+comportamiento diferente con umbral cero.
