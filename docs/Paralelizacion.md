@@ -1,198 +1,135 @@
 # Informe de paralelización
 
-## Estrategias implementadas
+## Estrategia
 
-- `huellasPar` parte el corpus en dos mitades; cada rama calcula las huellas
-  independientemente y luego se concatenan en el orden original.
-- `similitudesPar` divide el vector de parejas recursivamente hasta alcanzar el
-  corte. Las dos mitades se calculan con `parallel`; sus resultados se
-  concatenan preservando el orden.
-- `indiceInvertidoPar` construye el índice de las dos mitades en paralelo.
-  Desplaza las posiciones locales de la mitad derecha y combina los índices
-  con `fusionar`, que une los conjuntos asociados a cada fragmento.
-- `detectarDirectoPar` y `detectarConIndicePar` reutilizan esas etapas.
+El 14 de diciembre de 2026 medimos las funciones del [commit 6fbc401](https://github.com/Santiago0521/Proyecto-Final-Funcional/commit/6fbc40175d046789dabe5c7f6d9d984156ded980) con ventanas por recursión de cola. En `huellasPar` cada mitad del corpus se procesa de forma independiente. En `similitudesPar` el vector de parejas se divide recursivamente hasta tener como máximo el corte o una pareja. Se concatenan los resultados en orden. En `indiceInvertidoPar` se construyen dos mapas en paralelo. Se desplazan las posiciones de la derecha y se unen los conjuntos de documentos por clave.
 
-La enumeración total de parejas, la generación de parejas candidatas y el
-ranking permanecen secuenciales. En particular, después de reducir el número
-de parejas con el índice, el costo de construir/recorrer el índice, generar,
-deduplicar y ordenar candidatas no se reparte. La implementación paralela del
-índice también construye solo dos índices parciales y los fusiona; no paraleliza
-la enumeración de parejas candidatas.
-
-La enumeración de parejas se mantiene secuencial para conservar una sola
-secuencia ordenada sin coordinar particiones. En las candidatas hay que quitar
-duplicados entre claves y en el ranking resolver un orden global. Son decisiones
-de diseño que podrían revisarse midiendo el costo de combinar resultados.
+El detector directo paralelo reparte el cálculo de las huellas y de las similitudes. El detector indexado paralelo también reparte la construcción de los mapas. La enumeración de parejas y el ranking se mantienen secuenciales para conservar un orden global. La extracción de candidatas exige eliminar duplicados entre claves.
 
 ## Condiciones de medición
 
-Estas tablas documentan la versión con `sliding` del commit `8de8cd6`.
-El cambio a ventanas recursivas afecta las huellas y puede modificar los
-tiempos totales. Las cifras siguientes son una referencia histórica.
+- JVM de la aplicación OpenJDK 64-Bit Server VM 17.0.20.1, Windows 11 amd64.
+- Procesadores lógicos visibles para la JVM, 4. Paralelismo configurado en el grupo de tareas, 4.
+- Prefijos de un mismo corpus de 400 documentos, semilla 42, 500 palabras por documento, vocabulario 40 y ventanas de 4 palabras. Umbral 0.05, tope 20 y corte 128 salvo en el barrido.
+- Se usó System.nanoTime en una sola JVM. Cada variante tuvo dos rondas de calentamiento y cinco mediciones. Se alternó el orden de las variantes secuencial y paralela. Se informa la mediana en milisegundos. La generación de datos y las comparaciones de resultados quedan fuera del cronómetro.
+- Las fases aisladas reutilizan entradas precalculadas. Los detectores completos incluyen todas sus etapas. Las medianas de fases separadas no se deben sumar para deducir el tiempo total.
 
-| Parámetro | Valor |
-|---|---|
-| Palabras por documento, `t` | 500 |
-| Tamaño de corpus, `n` | 50, 100, 200 y 400 |
-| Vocabulario base, `v` | 40 |
-| Tamaño de fragmento, `k` | 4 |
-| Umbral y tope | `0.05` y `20` |
-| Corte en tablas de detector | 128 |
-| Procesadores disponibles para la JVM | 8 |
-| JVM usada por Gradle | OpenJDK 17.0.20.1 |
-| Corpus | prefijos de corpus aleatorio determinista, semilla 42 |
-| Repeticiones | 2 calentamientos y 5 mediciones; se informa la mediana |
+Para medir, se usó una copia temporal del proyecto con un programa de medición en lugar del `App.scala` de ejemplos. Las implementaciones de ambos detectores y el paquete `common` se conservaron. Cada salida se comparó fuera del intervalo medido con una referencia secuencial. En los detectores completos la referencia fue `detectarDirecto` sobre el mismo corpus. Las 115 pruebas de Gradle pasaron sin omisiones.
 
-Los tiempos son de este entorno de desarrollo y sirven como evidencia
-reproducible, no como una predicción para otra máquina. La generación de cada
-corpus usa los mismos parámetros y semilla; el corpus de cada tamaño es el
-prefijo correspondiente del corpus de 400 documentos. Las cifras se redondean a
-milisegundos. La variación entre fases y corridas es visible, por lo que las
-diferencias pequeñas no deben interpretarse como una mejora universal.
+El archivo de mediciones contiene 322 registros. Para cada una de las 46 combinaciones de tamaño, fase, modalidad y corte se descartaron las rondas 1 y 2 y se tomó la mediana de las rondas 3 a 7. Así se utilizaron 230 observaciones. Calculamos los porcentajes con las medianas sin redondear. Las tablas muestran tres decimales.
 
-## Huellas e índice invertido
+## Supervivencia de parejas
 
-| Docs `n` | Huellas sec. (ms) | Huellas par. (ms) | Índice sec. (ms) | Índice par. (ms) |
-|---:|---:|---:|---:|---:|
-| 50 | 17.208 | 6.129 | 14.582 | 30.706 |
-| 100 | 18.640 | 11.373 | 27.082 | 57.449 |
-| 200 | 24.148 | 20.105 | 43.917 | 111.787 |
-| 400 | 45.349 | 24.485 | 117.365 | 183.091 |
+Con 200 documentos se reinició la semilla para cada combinación y se contaron candidatas únicas sobre 19 900 parejas.
 
-Las huellas se benefician de separar documentos independientes, sobre todo con
-400 documentos. La construcción paralela del índice no mejora en estas
-mediciones: dos tareas, el costo de iniciar/fusionar mapas y los conjuntos
-inmutables superan el trabajo ahorrado. Paralelizar una fase no garantiza
-aceleración si la fase es relativamente pequeña o su combinación es costosa.
+|v|k|Candidatas|Supervivencia|
+|---|---|---|---|
+|20|3|19900|100.000 %|
+|20|4|15416|77.467 %|
+|20|5|1402|7.045 %|
+|40|3|19456|97.769 %|
+|40|4|1795|9.020 %|
+|40|5|33|0.166 %|
+|80|3|7580|38.090 %|
+|80|4|104|0.523 %|
+|80|5|0|0.000 %|
 
-## Tabla 1: solución directa secuencial y paralela
+Al aumentar el vocabulario o la longitud de ventana suelen disminuir las coincidencias accidentales. La combinación elegida, 40 y 4, se encuentra entre el 5 % y el 80 % de supervivencia.
 
-La aceleración porcentual de esta tabla es el porcentaje de tiempo ahorrado:
-$100(1-T_p/T_s)$.
+## Fases aisladas en milisegundos
 
-| Docs `n` | Secuencial (ms) | Paralela (ms) | Tiempo ahorrado (%) |
-|---:|---:|---:|---:|
-| 50 | 48.344 | 13.414 | 72.3 |
-| 100 | 165.625 | 40.080 | 75.8 |
-| 200 | 759.369 | 225.120 | 70.4 |
-| 400 | 2168.135 | 527.958 | 75.6 |
+|n|Huellas sec.|Huellas par.|Índice sec.|Índice par.|Similitudes sec.|Similitudes par.|
+|---|---|---|---|---|---|---|
+|50|6.816|6.012|22.625|28.464|41.789|19.663|
+|100|11.273|8.888|31.445|52.462|166.862|69.762|
+|200|21.145|13.914|87.714|132.999|678.736|316.122|
+|400|42.108|29.425|179.869|200.253|2717.126|1365.165|
 
-## Tabla 2: algoritmos secuenciales y parejas supervivientes
+La comparación aislada usa todas las parejas. Con 400 documentos, la mediana de esta fase bajó de 2717.126 a 1365.165 ms. En cambio, construir el índice en paralelo tomó más tiempo en los cuatro tamaños. Los mapas parciales se construyen simultáneamente, pero todavía hay que desplazar las posiciones de la mitad derecha y fusionar las claves comunes.
 
-| Docs `n` | Parejas totales | Candidatas | Supervivencia | Directo (ms) | Con índice (ms) |
-|---:|---:|---:|---:|---:|---:|
-| 50 | 1,225 | 98 | 8.00% | 48.344 | 41.667 |
-| 100 | 4,950 | 425 | 8.59% | 165.625 | 79.887 |
-| 200 | 19,900 | 1,795 | 9.02% | 759.369 | 181.738 |
-| 400 | 79,800 | 7,214 | 9.04% | 2168.135 | 408.750 |
+## Tabla 1. Detector directo
 
-Con 400 documentos el índice reduce las comparaciones de 79,800 a 7,214 y
-ahorra aproximadamente 81.1% del tiempo secuencial medido. Para este corpus,
-la reducción algorítmica supera el efecto de paralelizar solamente el detector
-directo.
+|n|Secuencial (ms)|Paralela (ms)|Ahorro|
+|---|---|---|---|
+|50|85.894|34.410|59.939 %|
+|100|202.112|92.004|54.479 %|
+|200|744.132|347.373|53.318 %|
+|400|3052.693|1476.052|51.648 %|
 
-## Tabla 3: solución con índice, secuencial y paralela
+## Tabla 2. Algoritmos secuenciales
 
-| Docs `n` | Con índice (ms) | Con índice paralela (ms) | Tiempo ahorrado (%) |
-|---:|---:|---:|---:|
-| 50 | 41.667 | 44.059 | -5.7 |
-| 100 | 79.887 | 81.175 | -1.6 |
-| 200 | 181.738 | 155.348 | 14.5 |
-| 400 | 408.750 | 314.739 | 23.0 |
+|n|Parejas|Candidatas|Supervivencia|Directo (ms)|Índice (ms)|
+|---|---|---|---|---|---|
+|50|1225|98|8.000 %|85.894|46.589|
+|100|4950|425|8.586 %|202.112|81.978|
+|200|19900|1795|9.020 %|744.132|214.169|
+|400|79800|7214|9.040 %|3052.693|551.466|
 
-El valor negativo indica que en 50 y 100 documentos la versión paralela fue
-más lenta. Al crecer el corpus, las tareas paralelas compensan parte del costo,
-pero la ganancia con índice sigue siendo menor que la del detector directo.
+## Tabla 3. Detector con índice
+
+|n|Secuencial (ms)|Paralela (ms)|Ahorro|
+|---|---|---|---|
+|50|46.589|52.510|-12.709 %|
+|100|81.978|105.289|-28.436 %|
+|200|214.169|207.372|3.173 %|
+|400|551.466|483.498|12.325 %|
 
 ## Selección del corte
 
-Se midió `similitudes` sobre las 79,800 parejas del corpus de 400 documentos.
-Los cortes se separan por factores de cuatro. La tabla muestra medianas de cinco
-mediciones; los tiempos secuenciales se midieron en cada bloque de corte y
-presentan variación del entorno, así que para elegir el corte se compara
-principalmente la columna paralela.
+Se compararon las 79 800 parejas de 400 documentos con las huellas ya construidas.
 
-| Corte | Similitudes secuenciales (ms) | Similitudes paralelas (ms) |
-|---:|---:|---:|
-| 32 | 1977.702 | 436.749 |
-| 128 | 1781.141 | 419.061 |
-| 512 | 1793.921 | 442.429 |
-| 2048 | 1867.687 | 482.810 |
+|Corte|Similitudes sec. (ms)|Similitudes par. (ms)|
+|---|---|---|
+|32|2638.494|1394.545|
+|128|2717.126|1365.165|
+|512|2565.523|1319.548|
+|2048|2629.415|1385.748|
 
-Entre los cuatro valores probados, `128` dio el menor tiempo paralelo. El corte
-32 queda cerca, pero crea más tareas; los cortes 512 y 2048 reducen el
-paralelismo disponible y fueron más lentos en esta corrida. La conclusión es
-local al tamaño de instancia y a esta máquina; se debe volver a medir con otros
-corpus y equipos.
+El menor tiempo paralelo observado fue 1319.548 ms con corte 512, un 3.342 % menos que con 128. Los intervalos observados se solapan (1252.830–1376.838 ms para 512 y 1278.058–1491.353 ms para 128). Por eso el mínimo de esta corrida no permite asegurar que 512 siempre gane. La versión secuencial no recibe un corte. Sus medianas varían porque se repitió la referencia en cada bloque. Los cortes pequeños crean más tareas y los grandes reducen las oportunidades de reparto. El mínimo se refiere a estos cuatro puntos. Se mantuvo el corte 128 en las demás tablas para conservar una referencia común.
 
-## Efecto del vocabulario y `k`
+## ¿Cuándo conviene paralelizar?
 
-La siguiente exploración fija `n = 200`, `t = 500` y semilla 42. Para cada
-combinación se cuenta una pareja una sola vez aunque comparta varios
-fragmentos.
+Con 500 palabras por documento, la versión directa paralela ahorró entre el 51.648 % y el 59.939 % respecto a la directa secuencial. La alternativa de menor mediana entre las cuatro cambió con el tamaño del corpus.
 
-| Vocabulario `v` | `k` | Parejas candidatas | De 19,900 (%) |
-|---:|---:|---:|---:|
-| 20 | 3 | 19,900 | 100.00 |
-| 20 | 4 | 15,416 | 77.47 |
-| 20 | 5 | 1,402 | 7.05 |
-| 40 | 3 | 19,456 | 97.77 |
-| 40 | 4 | 1,795 | 9.02 |
-| 40 | 5 | 33 | 0.17 |
-| 80 | 3 | 7,580 | 38.09 |
-| 80 | 4 | 104 | 0.52 |
-| 80 | 5 | 0 | 0.00 |
+| Documentos | Menor mediana | Tiempo (ms) | Cambio al paralelizar el detector con índice |
+|---:|---|---:|---|
+| 50 | Directo paralelo | 34.410 | Tardó un 12.709 % más |
+| 100 | Índice secuencial | 81.978 | Tardó un 28.436 % más |
+| 200 | Índice paralelo | 207.372 | Ahorró un 3.173 % |
+| 400 | Índice paralelo | 483.498 | Ahorró un 12.325 % |
 
-Al crecer `k`, es menos probable que dos documentos aleatorios compartan un
-fragmento completo; al crecer `v`, también disminuyen las coincidencias
-accidentales. La supervivencia puede pasar de casi todas las parejas a ninguna,
-por lo que los parámetros se deben elegir en función del corpus. `v=40`, `k=4`
-cae dentro del rango informativo en este experimento.
+Para 200 documentos, la diferencia de medianas fue de solo 6.796 ms. Los tiempos con índice variaron entre 198.961 y 230.207 ms en secuencial y entre 188.339 y 283.045 ms en paralelo. Ambos intervalos se solapan. Con cinco observaciones por variante, esa pequeña ventaja debe interpretarse con cautela. Los tamaños medidos tampoco permiten fijar el punto exacto de transición.
 
-## Comparación y ley de Amdahl
+## ¿Se acumulan las ganancias?
 
-Para el detector directo con 400 documentos, el tiempo medido da
-$S=T_s/T_p=2168.135/527.958\approx4.11$. Con ocho
-procesadores disponibles, la fracción secuencial efectiva inferida por la ley
-de Amdahl es:
+Con 400 documentos, el índice dejó 7214 de las 79 800 parejas. Evitó 72 586 comparaciones de Jaccard. Para distinguir el efecto del algoritmo del efecto del paralelismo usamos la misma referencia, los 3052.693 ms del directo secuencial.
+
+| Variante | Mediana (ms) | Factor frente al directo secuencial |
+|---|---:|---:|
+| Directo secuencial | 3052.693 | 1.000× |
+| Directo paralelo | 1476.052 | 2.068× |
+| Índice secuencial | 551.466 | 5.536× |
+| Índice paralelo | 483.498 | 6.314× |
+
+El índice por sí solo aportó más que paralelizar el directo. Combinar ambos cambios permitió ahorrar un 84.162 % del tiempo inicial. Sin embargo, si partimos de la versión que ya usa índice, paralelizar solo aporta un factor de 1.141×. Este factor adicional es menor que el 2.068× del directo porque el índice ya eliminó gran parte de las comparaciones que se podían repartir.
+
+La construcción aislada del índice pasó de 179.869 a 200.253 ms, un aumento del 11.333 %. La extracción de candidatas recorre las listas de documentos, elimina duplicados y ordena las parejas en serie. Su peso relativo puede crecer cuando quedan pocas comparaciones. Las mediciones disponibles no aíslan la extracción, la fusión ni el ranking, por lo que no permiten determinar cuál de esas tres operaciones consume más tiempo.
+
+## Ley de Amdahl
+
+Para cada algoritmo se compara su tiempo secuencial $T_s$ con su propio tiempo paralelo $T_p$. El ahorro es $100(1-T_p/T_s)$ y el factor de aceleración es $S=T_s/T_p$. Usamos $P=4$ procesadores lógicos como aproximación a los recursos disponibles.
 
 $$
-f = \frac{1/S - 1/8}{1 - 1/8} \approx 0.135.
+S(P)=\frac{1}{f+(1-f)/P},\qquad
+f=\frac{1/S-1/P}{1-1/P},\qquad
+S_{\max}=\frac{1}{f}.
 $$
 
-El techo idealizado correspondiente sería
-$S_{\max}=1/f\approx7.4$. Es una estimación efectiva derivada del tiempo observado,
-no una medición aislada de una única sección serial: incluye los costos no
-paralelizados y la sobrecarga del planificador. La aceleración observada, 4.11,
-queda debajo del techo ideal, como se espera.
+| Detector con 400 documentos | Factor observado | Fracción serial efectiva | Techo estimado |
+|---|---:|---:|---:|
+| Directo | 2.068× | 0.3114 | 3.212× |
+| Con índice | 1.141× | 0.8357 | 1.197× |
 
-En la solución con índice de 400 documentos, el factor observado es
-$408.750/314.739\approx1.30$, mucho menor. Al descartar más del 90% de las
-parejas, se reduce precisamente el trabajo caro que `similitudesPar` divide.
-En cambio, la generación y deduplicación de candidatas, el desplazamiento y la fusión de
-los mapas y el ranking quedan secuenciales. La fracción efectiva serial
-estimada para ese factor es aproximadamente 0.74, con un techo ideal de solo
-1.36; esto ilustra que las ganancias del índice y del paralelismo no se
-acumulan linealmente.
+Por ejemplo, para el detector con índice se obtiene $f=(483.4982/551.4656-0.25)/0.75\approx0.8357$. Si se mantienen el problema y esa fracción efectiva, al aumentar los procesadores el factor tendería a 1.197×. Los cálculos se hicieron antes de redondear. El modelo incluye en la fracción efectiva los costos de coordinación y la variabilidad de la JVM. El techo es una extrapolación de esta corrida.
 
-## Ganancia conjunta
-
-Con 400 documentos el índice secuencial mejoró el tiempo directo por un
-factor $2168.135/408.750\approx5.30$. La combinación alcanzó
-$2168.135/314.739\approx6.89$ frente al directo secuencial. Tras el filtrado,
-el factor adicional fue solo $1.30$. En particular, construir el índice en
-paralelo costó 183.091 ms frente a 117.365 ms en secuencial. La creación de
-mapas parciales se reparte, pero el desplazamiento y la fusión posteriores
-se hacen en serie. No se midieron por separado todas las fases, por lo que
-estos datos no permiten atribuir todo el costo residual a una sola de ellas.
-
-## Limitaciones de esta evaluación
-
-Los datos son de una máquina con ocho procesadores disponibles y no deben
-presentarse como resultados de una máquina distinta. La selección de corte se
-hizo para `n=400`, `t=500`, `v=40`, `k=4`; conviene repetirla para otros tamaños.
-La generación aleatoria de corpus se controla con semilla para repetir la
-instancia, pero la variación de JVM, recolección de basura y carga del equipo
-afecta los tiempos. Finalmente, `indiceInvertidoPar` paraleliza la construcción
-de dos mapas, pero la extracción de candidatas continúa secuencial y es un
-candidato claro para un trabajo posterior.
+El factor combinado de 6.314× puede superar los cuatro procesadores porque incluye un cambio de algoritmo. Aplicar Amdahl directamente a esa comparación mezclaría la reducción del trabajo con su reparto entre procesadores.

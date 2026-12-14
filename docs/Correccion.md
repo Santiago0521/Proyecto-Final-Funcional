@@ -196,16 +196,26 @@ ausentes. Para $r=0$ el mapa vacío cumple la propiedad. Al leer $H_r$ solo
 se añade $r$ a las claves de esa huella. Así se mantiene la propiedad para
 $r+1$ y, al terminar, para $r=n$.
 
-| Archivo en app/src/test/scala/proyecto | Contratos | Casos añadidos |
-|---|---:|---:|
-| SimilitudTest.scala | 12 | 40 |
-| FuncionesPosterioresHuellasTest.scala | 0 | 20 |
-| SimilitudParTest.scala | 5 | 21 |
-| IndiceAdicionalTest.scala | 0 | 10 |
+| Archivo en app/src/test/scala/proyecto | Contratos | Casos añadidos | Total |
+|---|---:|---:|---:|
+| SimilitudTest.scala | 12 | 42 | 54 |
+| FuncionesPosterioresHuellasTest.scala | 0 | 20 | 20 |
+| SimilitudParTest.scala | 5 | 36 | 41 |
+| **Total** | **17** | **98** | **115** |
 
-Cada función secuencial tiene cinco pruebas propias. En la parte paralela,
-`similitudesPar` tiene seis bloques añadidos y las demás funciones cinco cada una.
-Algunas pruebas comparan con la referencia secuencial y otras usan resultados
-literales. Por ejemplo, para cinco huellas el índice derecho empieza en la
-posición dos y sus posiciones locales cero y dos se convierten en dos y cuatro.
-El conteo de bloques se complementa con el reporte de `./gradlew test`.
+Agrupamos los bloques de prueba por su función principal. Cada bloque cuenta
+una sola vez, aunque tenga varias aserciones. De las 18 funciones implementadas,
+14 tienen cinco casos propios. Las funciones `ranking`, `detectarConIndice` y
+`detectarConIndicePar` tienen seis cada una, y `similitudesPar` tiene diez.
+
+Los cinco casos propios de `fusionar` y los cinco de `indiceInvertidoPar` están
+en `SimilitudParTest.scala`. Por ejemplo, con cinco huellas el índice derecho
+empieza en la posición dos. Sus posiciones locales cero y dos se convierten
+en dos y cuatro. El resultado esperado se expresa como un mapa explícito.
+
+Los casos de umbral cero verifican que una pareja disjunta puede entrar en
+el ranking y que, después de una coincidencia positiva, el desempate entre
+parejas de similitud cero respeta los índices y el tope.
+
+En el commit `6fbc401`, la [ejecución 45 de GitHub Actions](https://github.com/Santiago0521/Proyecto-Final-Funcional/actions/runs/49214899000)
+registró 115 pruebas ejecutadas, sin fallos ni pruebas omitidas.
