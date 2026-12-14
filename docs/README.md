@@ -1,37 +1,26 @@
-# Informes
+# Informes del proyecto
 
-Aquí van los cuatro informes que pide el enunciado, en Markdown:
+Los cuatro informes solicitados están organizados así:
 
-- `Proceso.md`: cómo se ejecuta cada función recursiva, paso a paso. Para este
-  proyecto, la pila de llamados de `fragmentos` sobre un documento corto, y en
-  qué operaciones se traduce cada expresión `for` que haya usado.
-- `Correccion.md`: la argumentación de que cada función hace lo que el enunciado
-  pide, más los casos de prueba. Dos propiedades se piden en concreto: que la
-  huella de un documento de `t` palabras no supera los `t - k + 1` fragmentos, y
-  que una pareja que no es candidata tiene similitud cero, de donde sale que las
-  dos soluciones producen el mismo ranking.
-- `Paralelizacion.md`: qué se paralelizó y qué ganancia dio, con las dos tablas
-  del enunciado y la lectura de los resultados según la ley de Amdahl.
-- `Conclusiones.md`: lo que queda del proyecto.
+- `Proceso.md`: traza de `similitudesPar`, árbol lógico de llamadas, uso de
+  `for` con `yield` y observación sobre `fragmentos`, que actualmente usa
+  `sliding` en vez de recursión explícita.
+- `Correccion.md`: argumentos de corrección secuenciales y paralelos, las dos
+  propiedades del índice/huellas, y una revisión honesta de la cobertura y de
+  los casos límite.
+- `Paralelizacion.md`: estrategia, condiciones de medición, resultados de las
+  etapas, tres tablas principales, supervivencia de parejas, corte y estimación
+  con la ley de Amdahl.
+- `Conclusiones.md`: aprendizajes, límites de los experimentos y asuntos que
+  todavía requieren trabajo.
 
-`Proceso.md` y `Correccion.md` ya existen y traen un ejemplo de lo que se
-espera: el primero sigue la traza de `factorial(5)` con recursión de cola y
-dibuja la pila con `mermaid`; el segundo argumenta por inducción estructural la
-corrección del factorial y del máximo de una lista, y con estado, invariante y
-transformación la de sus versiones iterativas. El informe del proyecto reemplaza
-ese contenido y sigue la misma forma sobre las funciones del enunciado.
+Las mediciones de `Paralelizacion.md` se obtuvieron en el entorno de desarrollo
+descrito allí. No deben atribuirse a otro equipo o máquina; si el informe final
+requiere los resultados del equipo, repitan el experimento en la máquina usada
+para la sustentación y reemplacen los datos.
 
-La inducción del ejemplo se traslada a este proyecto por el vector que recorre
-`fragmentos`: el caso base es un vector más corto que `k` y el paso de inducción
-añade una palabra al frente. Para el índice invertido el argumento es otro, y
-conviene decirlo así: lo que se demuestra es que el resultado no depende del
-orden en que se recorran las huellas, porque la unión de conjuntos es asociativa
-y conmutativa. Ese mismo argumento es el que justifica que la versión paralela
-dé lo mismo que la secuencial.
-
-La notación matemática se escribe en LaTeX dentro del Markdown y los diagramas
-se generan con `mermaid`. No se aceptan imágenes insertadas ni archivos por
-fuera de esta carpeta.
-
-El nombre completo y el código de cada integrante van en el `README.md` de la
-raíz, que es la fuente de identificación del equipo.
+Las pruebas existentes no alcanzan todavía cinco casos propios para cada
+función, como pide la rúbrica. `Correccion.md` identifica las funciones cuya
+cobertura debe ampliarse. Asimismo, los informes registran dos límites de la
+implementación actual: `fragmentos` no es recursiva y el detector con índice no
+es equivalente al directo cuando el umbral es cero o negativo.

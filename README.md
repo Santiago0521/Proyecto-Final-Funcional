@@ -11,11 +11,9 @@ proyecto y cómo se entrega.
 
 ## Integrantes
 
-Llene esta tabla con el nombre completo y el código de cada integrante. Es la
-fuente de identificación del equipo: si un integrante no aparece aquí, se
-considera que no hizo parte del proyecto y su nota individual es 0.0, por más
-commits que tenga. Si falta alguno, la entrega se sanciona con el 20 % de la
-nota.
+La tabla debe incluir el nombre completo y el código de cada integrante. Es la
+fuente de identificación del equipo: quien no aparezca aquí se considera fuera
+del grupo para la calificación individual, independientemente de sus commits.
 
 | Nombre completo | Código |
 |---|---|
@@ -45,24 +43,17 @@ app/src/main/scala/common/
     package.scala         parallel y task, los de clase. No se modifica
 
 app/src/test/scala/proyecto/
-    SimilitudTest.scala      12 pruebas de contrato de la secuencial
-    SimilitudParTest.scala    5 pruebas de contrato de la paralela
+    SimilitudTest.scala      pruebas de funciones secuenciales
+    SimilitudParTest.scala   pruebas de funciones paralelas
 
 docs/                     los cuatro informes, en Markdown
 ```
 
-Su código va en `Similitud.scala` y `SimilitudPar.scala`. Los tipos, las
-funciones de generación al azar y las de exploración ya vienen escritas y no se
-modifican.
-
-Las 17 pruebas que vienen son el contrato con que se califica, y tampoco se
-modifican. Son una por función, con los valores de los ejemplos del enunciado.
-
-La rúbrica pide además **cinco casos de prueba propios por cada función**,
-distintos de esos y de los ejemplos del enunciado. Van donde le resulte más
-cómodo: al final de los archivos de prueba que ya están, o en un archivo nuevo
-dentro de `app/src/test/scala/proyecto/`. Las dos formas valen; lo que no se
-toca es lo que ya estaba escrito.
+Las implementaciones secuenciales y paralelas están en sus archivos
+correspondientes. Las pruebas ScalaTest verifican ejemplos, casos límite y
+equivalencia entre las variantes. La rúbrica pide **cinco casos de prueba
+propios por cada función**; la cobertura actual todavía no alcanza ese mínimo
+para todas las funciones. `docs/Correccion.md` identifica las brechas conocidas.
 
 ## Cómo se ejecuta
 
@@ -76,11 +67,11 @@ de Java que necesita. No hay que instalar nada a mano. Al terminar,
 `./gradlew test` deja un informe navegable en
 `app/build/reports/tests/test/index.html`.
 
-## El punto de partida
+## Estado actual
 
-Al clonar, las 17 pruebas están en rojo con `NotImplementedError`, porque las
-dieciocho funciones dicen `???`. Su trabajo es reemplazar cada `???` y ver las
-pruebas ponerse en verde.
+Las funciones secuenciales y paralelas están implementadas. Los informes en
+`docs/` describen sus estrategias, la corrección, resultados experimentales y
+limitaciones conocidas. Las pruebas se ejecutan con `./gradlew test`.
 
 ## Las funciones
 
@@ -92,13 +83,16 @@ pruebas ponerse en verde.
 Cada función paralela tiene que dar **exactamente** lo mismo que su versión
 secuencial, y así lo comprueban las pruebas. Donde eso se rompe con más
 facilidad es en `indiceInvertidoPar`: la mitad derecha del corpus se indexa
-sobre un vector que empieza en cero, de modo que sus documentos quedan
-desplazados, y nada en los tipos lo advierte.
+sobre un vector que empieza en cero; `indiceInvertidoPar` corrige ese
+desplazamiento antes de fusionar los mapas. Aun así, los informes registran dos
+asuntos pendientes: `fragmentos` usa `sliding` en vez de recursión explícita,
+y el detector con índice no incluye parejas no candidatas cuando el umbral es
+cero o negativo.
 
 ## Reglas del código
 
 En este curso no se usa `var`, ni `while`, ni `return`, ni ningún estado que
-cambie. Todo se resuelve con `val`, recursión y llamados a funciones. Si
+cambie. Se priorizan `val`, recursión y llamados a funciones. Si
 necesita una secuencia de instrucciones, use un bloque `{ ... }`; si necesita
 funciones auxiliares, escríbalas dentro de las funciones.
 
@@ -116,9 +110,8 @@ GitHub, ni el paquete `common`.
 ## Los informes
 
 Los cuatro informes van en `docs/`, en Markdown: `Proceso.md`, `Correccion.md`,
-`Paralelizacion.md` y `Conclusiones.md`. La carpeta trae un `README.md` que
-explica qué va en cada uno, y `Proceso.md` y `Correccion.md` vienen con un
-ejemplo de la forma que se espera.
+`Paralelizacion.md` y `Conclusiones.md`. El `README.md` de esa carpeta resume
+el contenido y las limitaciones reportadas en cada uno.
 
 La notación matemática se escribe en LaTeX dentro del Markdown y los diagramas
 con `mermaid`. No se aceptan imágenes insertadas ni archivos por fuera de
@@ -142,7 +135,7 @@ con `mermaid`. No se aceptan imágenes insertadas ni archivos por fuera de
 
 | Qué | Cuándo |
 |---|---|
-| Entrega de avance: las funciones secuenciales y sus pruebas | jueves 19 de noviembre de 2026 |
+| Entrega de avance: las funciones secuenciales y sus pruebas | lunes 23 de noviembre de 2026 |
 | Entrega final, por el campus | miércoles 16 de diciembre de 2026, 23:59 |
 | Sustentación, en el horario de clase | jueves 17 de diciembre de 2026 |
 

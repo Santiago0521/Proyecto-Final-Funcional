@@ -1,77 +1,178 @@
 # Informe de paralelización
 
-Reemplace el contenido de este archivo por el informe de su equipo. La forma de
-las tablas y las preguntas que hay que responder son las del enunciado.
+## Estrategias implementadas
 
-## Qué se paralelizó
+- `huellasPar` parte el corpus en dos mitades; cada rama calcula las huellas
+  independientemente y luego se concatenan en el orden original.
+- `similitudesPar` divide el vector de parejas recursivamente hasta alcanzar el
+  corte. Las dos mitades se calculan con `parallel`; sus resultados se
+  concatenan preservando el orden.
+- `indiceInvertidoPar` construye el índice de las dos mitades en paralelo.
+  Desplaza las posiciones locales de la mitad derecha y combina los índices
+  con `fusionar`, que une los conjuntos asociados a cada fragmento.
+- `detectarDirectoPar` y `detectarConIndicePar` reutilizan esas etapas.
 
-Explique, función por función, qué se reparte y cómo. Diga dónde hay
-paralelismo de datos, donde cada documento se resume por separado, y dónde hay
-paralelismo de tareas, donde se parte en dos el trabajo y se vuelve a partir
-hasta el corte.
+La enumeración total de parejas, la generación de parejas candidatas y el
+ranking permanecen secuenciales. En particular, después de reducir el número
+de parejas con el índice, el costo de construir/recorrer el índice, generar,
+deduplicar y ordenar candidatas no se reparte. La implementación paralela del
+índice también construye solo dos índices parciales y los fusiona; no paraleliza
+la enumeración de parejas candidatas.
 
-Diga también qué decidió no paralelizar y por qué.
-
-## Condiciones de la medición
+## Condiciones de medición
 
 | Parámetro | Valor |
 |---|---|
-| Palabras por documento, `t` | |
-| Vocabulario, `v` | |
-| Tamaño de fragmento, `k` | |
-| Corte | |
-| Núcleos de la máquina | |
-| Versión de la JVM | |
+| Palabras por documento, `t` | 500 |
+| Tamaño de corpus, `n` | 50, 100, 200 y 400 |
+| Vocabulario base, `v` | 40 |
+| Tamaño de fragmento, `k` | 4 |
+| Umbral y tope | `0.05` y `20` |
+| Corte en tablas de detector | 128 |
+| Procesadores disponibles para la JVM | 8 |
+| JVM usada por Gradle | OpenJDK 17.0.20.1 |
+| Corpus | prefijos de corpus aleatorio determinista, semilla 42 |
+| Repeticiones | 2 calentamientos y 5 mediciones; se informa la mediana |
 
-Diga cuántas veces midió cada punto y si reporta la mediana o el promedio. Una
-sola corrida no sirve: la primera paga la compilación de la JVM.
+Los tiempos son de este entorno de desarrollo y sirven como evidencia
+reproducible, no como una predicción para otra máquina. La generación de cada
+corpus usa los mismos parámetros y semilla; el corpus de cada tamaño es el
+prefijo correspondiente del corpus de 400 documentos. Las cifras se redondean a
+milisegundos. La variación entre fases y corridas es visible, por lo que las
+diferencias pequeñas no deben interpretarse como una mejora universal.
 
-## Tabla 1: la solución directa contra su versión paralela
+## Huellas e índice invertido
 
-| Docs `n` | Secuencial (ms) | Paralela (ms) | Aceleración (%) |
-|---|---|---|---|
-| 50 | | | |
-| 100 | | | |
-| 200 | | | |
-| 400 | | | |
+| Docs `n` | Huellas sec. (ms) | Huellas par. (ms) | Índice sec. (ms) | Índice par. (ms) |
+|---:|---:|---:|---:|---:|
+| 50 | 17.208 | 6.129 | 14.582 | 30.706 |
+| 100 | 18.640 | 11.373 | 27.082 | 57.449 |
+| 200 | 24.148 | 20.105 | 43.917 | 111.787 |
+| 400 | 45.349 | 24.485 | 117.365 | 183.091 |
 
-## Tabla 2: los dos algoritmos secuenciales, y cuántas parejas sobreviven
+Las huellas se benefician de separar documentos independientes, sobre todo con
+400 documentos. La construcción paralela del índice no mejora en estas
+mediciones: dos tareas, el costo de iniciar/fusionar mapas y los conjuntos
+inmutables superan el trabajo ahorrado. Paralelizar una fase no garantiza
+aceleración si la fase es relativamente pequeña o su combinación es costosa.
 
-| Docs `n` | Parejas totales | Candidatas | Directo (ms) | Con índice (ms) |
-|---|---|---|---|---|
-| 50 | | | | |
-| 100 | | | | |
-| 200 | | | | |
-| 400 | | | | |
+## Tabla 1: solución directa secuencial y paralela
 
-## Tabla 3: la solución con índice, secuencial contra paralela
+La aceleración porcentual de esta tabla es el porcentaje de tiempo ahorrado:
+`100 * (1 - T_paralela / T_secuencial)`.
 
-Esta es la que falta en el enunciado y la que suele dar la sorpresa. Mídala.
+| Docs `n` | Secuencial (ms) | Paralela (ms) | Tiempo ahorrado (%) |
+|---:|---:|---:|---:|
+| 50 | 48.344 | 13.414 | 72.3 |
+| 100 | 165.625 | 40.080 | 75.8 |
+| 200 | 759.369 | 225.120 | 70.4 |
+| 400 | 2168.135 | 527.958 | 75.6 |
 
-| Docs `n` | Con índice (ms) | Con índice paralela (ms) | Aceleración (%) |
-|---|---|---|---|
-| 50 | | | |
-| 100 | | | |
-| 200 | | | |
-| 400 | | | |
+## Tabla 2: algoritmos secuenciales y parejas supervivientes
 
-## Análisis
+| Docs `n` | Parejas totales | Candidatas | Supervivencia | Directo (ms) | Con índice (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 1,225 | 98 | 8.00% | 48.344 | 41.667 |
+| 100 | 4,950 | 425 | 8.59% | 165.625 | 79.887 |
+| 200 | 19,900 | 1,795 | 9.02% | 759.369 | 181.738 |
+| 400 | 79,800 | 7,214 | 9.04% | 2168.135 | 408.750 |
 
-Responda cada punto con los números de sus tablas a la vista:
+Con 400 documentos el índice reduce las comparaciones de 79,800 a 7,214 y
+ahorra aproximadamente 81.1% del tiempo secuencial medido. Para este corpus,
+la reducción algorítmica supera el efecto de paralelizar solamente el detector
+directo.
 
-1. En qué tamaños de `(n, t)` el paralelismo gana, y en qué tamaños la
-   sobrecarga de crear tareas pesa más que el trabajo repartido.
-2. Qué valor de corte funciona mejor en su máquina, y por qué ese.
-3. Qué efecto tienen el vocabulario `v` y el tamaño de fragmento `k` sobre el
-   número de parejas candidatas, con la fracción de supervivencia medida.
-4. Cuál de los dos cambios rinde más, el índice invertido o el paralelismo.
-5. Si las dos ganancias se acumulan. Aplique el índice y el paralelismo a la vez
-   y compare contra aplicar solo el índice. Si la aceleración que traía el
-   paralelismo se desvanece, explique a dónde se fue el trabajo: qué parte del
-   cálculo domina el tiempo cuando el índice ya descartó la mayoría de las
-   parejas, y por qué esa parte no se está repartiendo.
-6. Cuál es el techo de aceleración de su implementación según la ley de Amdahl,
-   y cómo se compara con lo que midió.
+## Tabla 3: solución con índice, secuencial y paralela
 
-La fracción secuencial que entra en la ley de Amdahl no se supone: se mide.
-Diga de dónde sacó la suya.
+| Docs `n` | Con índice (ms) | Con índice paralela (ms) | Tiempo ahorrado (%) |
+|---:|---:|---:|---:|
+| 50 | 41.667 | 44.059 | -5.7 |
+| 100 | 79.887 | 81.175 | -1.6 |
+| 200 | 181.738 | 155.348 | 14.5 |
+| 400 | 408.750 | 314.739 | 23.0 |
+
+El valor negativo indica que en 50 y 100 documentos la versión paralela fue
+más lenta. Al crecer el corpus, las tareas paralelas compensan parte del costo,
+pero la ganancia con índice sigue siendo menor que la del detector directo.
+
+## Selección del corte
+
+Se midió `similitudes` sobre las 79,800 parejas del corpus de 400 documentos.
+Los cortes se separan por factores de cuatro. La tabla muestra medianas de cinco
+mediciones; los tiempos secuenciales se midieron en cada bloque de corte y
+presentan variación del entorno, así que para elegir el corte se compara
+principalmente la columna paralela.
+
+| Corte | Similitudes secuenciales (ms) | Similitudes paralelas (ms) |
+|---:|---:|---:|
+| 32 | 1977.702 | 436.749 |
+| 128 | 1781.141 | 419.061 |
+| 512 | 1793.921 | 442.429 |
+| 2048 | 1867.687 | 482.810 |
+
+Entre los cuatro valores probados, `128` dio el menor tiempo paralelo. El corte
+32 queda cerca, pero crea más tareas; los cortes 512 y 2048 reducen el
+paralelismo disponible y fueron más lentos en esta corrida. La conclusión es
+local al tamaño de instancia y a esta máquina; se debe volver a medir con otros
+corpus y equipos.
+
+## Efecto del vocabulario y `k`
+
+La siguiente exploración fija `n = 200`, `t = 500` y semilla 42. Para cada
+combinación se cuenta una pareja una sola vez aunque comparta varios
+fragmentos.
+
+| Vocabulario `v` | `k` | Parejas candidatas | De 19,900 (%) |
+|---:|---:|---:|---:|
+| 20 | 3 | 19,900 | 100.00 |
+| 20 | 4 | 15,416 | 77.47 |
+| 20 | 5 | 1,402 | 7.05 |
+| 40 | 3 | 19,456 | 97.77 |
+| 40 | 4 | 1,795 | 9.02 |
+| 40 | 5 | 33 | 0.17 |
+| 80 | 3 | 7,580 | 38.09 |
+| 80 | 4 | 104 | 0.52 |
+| 80 | 5 | 0 | 0.00 |
+
+Al crecer `k`, es menos probable que dos documentos aleatorios compartan un
+fragmento completo; al crecer `v`, también disminuyen las coincidencias
+accidentales. La supervivencia puede pasar de casi todas las parejas a ninguna,
+por lo que los parámetros se deben elegir en función del corpus. `v=40`, `k=4`
+cae dentro del rango informativo en este experimento.
+
+## Comparación y ley de Amdahl
+
+Para el detector directo con 400 documentos, el tiempo medido da
+`S = T_secuencial / T_paralelo = 2168.135 / 527.958 = 4.11`. Con ocho
+procesadores disponibles, la fracción secuencial efectiva inferida por la ley
+de Amdahl es:
+
+$$
+f = \frac{1/S - 1/8}{1 - 1/8} \approx 0.135.
+$$
+
+El techo idealizado correspondiente sería
+`S_max = 1/f ≈ 7.4`. Es una estimación efectiva derivada del tiempo observado,
+no una medición aislada de una única sección serial: incluye los costos no
+paralelizados y la sobrecarga del planificador. La aceleración observada, 4.11,
+queda debajo del techo ideal, como se espera.
+
+En la solución con índice de 400 documentos, el factor observado es
+`408.750 / 314.739 ≈ 1.30`, mucho menor. Al descartar más del 90% de las
+parejas, se reduce precisamente el trabajo caro que `similitudesPar` divide.
+En cambio, la generación y deduplicación de candidatas, la creación/fusión de
+los mapas y el ranking quedan secuenciales. La fracción efectiva serial
+estimada para ese factor es aproximadamente 0.74, con un techo ideal de solo
+1.36; esto ilustra que las ganancias del índice y del paralelismo no se
+acumulan linealmente.
+
+## Limitaciones de esta evaluación
+
+Los datos son de una máquina con ocho procesadores disponibles y no deben
+presentarse como resultados de una máquina distinta. La selección de corte se
+hizo para `n=400`, `t=500`, `v=40`, `k=4`; conviene repetirla para otros tamaños.
+La generación aleatoria de corpus se controla con semilla para repetir la
+instancia, pero la variación de JVM, recolección de basura y carga del equipo
+afecta los tiempos. Finalmente, `indiceInvertidoPar` paraleliza la construcción
+de dos mapas, pero la extracción de candidatas continúa secuencial y es un
+candidato claro para un trabajo posterior.

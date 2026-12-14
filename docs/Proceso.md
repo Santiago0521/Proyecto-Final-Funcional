@@ -1,131 +1,97 @@
-# Algoritmo Factorial con Recursión de Cola
+# Informe de procesos
 
-## Definición del Algoritmo
+## Alcance y funciones recursivas
 
-```Scala
-def factorial(n: Int): BigInt = {
-  @annotation.tailrec
-  def loop(x: Int, acumulador: BigInt): BigInt = {
-    if (x <= 1) acumulador
-    else loop(x - 1, acumulador * x)
-  }
-  loop(n, 1)
-}
+En la implementación actual, `fragmentos` usa `Vector.sliding(k)` y no hace
+llamadas recursivas explícitas. Por eso no existe una pila recursiva propia que
+desplegar para esa función. El enunciado pide resolverla recursivamente; esta
+implementación obtiene las ventanas correctas, pero no cumple ese requisito de
+estilo.
+
+La función recursiva del código del proyecto es `similitudesPar`: divide el
+vector de parejas hasta que cada subproblema tiene a lo sumo `corte` elementos.
+La traza siguiente usa cinco parejas y `corte = 2`.
+
+## Traza de `similitudesPar`
+
+La llamada inicial es:
+
+```scala
+similitudesPar(hs, Vector(p0, p1, p2, p3, p4), 2)
 ```
 
-* La función `factorial` calcula el factorial de un número `n` utilizando **recursión de cola**.
-* La función interna `loop` es la que hace la recursión:
+En cada paso recursivo, `mitad = ps.length / 2`; la mitad izquierda se procesa
+antes de concatenar el resultado con la derecha. `parallel` ejecuta ambos
+subproblemas concurrentemente, así que las ramas pueden avanzar a la vez. La
+tabla representa el árbol lógico de llamadas y sus resultados, no el orden
+temporal exacto de los hilos.
 
-  * Recibe dos parámetros:
+| Paso | Llamada activa | Decisión | Resultado |
+|---|---|---|---|
+| 1 | `similitudesPar(p0..p4, 2)` | 5 > 2; divide en 2 y 3 | espera a sus dos ramas |
+| 2A | `similitudesPar(p0..p1, 2)` | 2 <= 2; caso base | `similitudes(hs, p0..p1)` |
+| 2B | `similitudesPar(p2..p4, 2)` | 3 > 2; divide en 1 y 2 | espera a sus dos ramas |
+| 3A | `similitudesPar(p2, 2)` | 1 <= 2; caso base | `similitudes(hs, p2)` |
+| 3B | `similitudesPar(p3..p4, 2)` | 2 <= 2; caso base | `similitudes(hs, p3..p4)` |
+| 4 | retorno a la llamada de 3 elementos | concatena 3A y 3B | mediciones de `p2..p4` |
+| 5 | retorno a la llamada inicial | concatena 2A y 2B | mediciones de `p0..p4` |
 
-    * `x`: el valor actual decreciente hasta llegar a 1.
-    * `acumulador`: donde se guarda el resultado parcial en cada paso.
-* El decorador `@annotation.tailrec` obliga a que la función sea optimizada como recursión de cola, es decir, **no se acumulan llamados en la pila**.
+Durante el despliegue conceptual, la pila queda así:
 
-## Explicación paso a paso
-
-### Caso base
-
-```Scala
-if (x <= 1) acumulador
+```text
+similitudesPar(p0..p4)
+├── similitudesPar(p0..p1) -> similitudes(p0..p1)
+└── similitudesPar(p2..p4)
+    ├── similitudesPar(p2) -> similitudes(p2)
+    └── similitudesPar(p3..p4) -> similitudes(p3..p4)
 ```
 
-Cuando `x` llega a `1`, la función retorna directamente el valor acumulado, evitando más llamadas.
+Al completarse las hojas, las concatenaciones ocurren de abajo hacia arriba:
 
-### Caso recursivo
-
-```Scala
-loop(x - 1, acumulador * x)
+```text
+Vector(p0, p1) ++ (Vector(p2) ++ Vector(p3, p4))
+= Vector(p0, p1, p2, p3, p4)
 ```
 
-En cada llamada:
-
-* Se reduce el valor de `x` en 1.
-* Se multiplica el acumulador por `x` y se pasa a la siguiente iteración.
-* Como es recursión de cola, la llamada recursiva es la **última instrucción** en ejecutarse, lo que permite a Scala optimizar la pila.
-
----
-
-## Llamados de pila en recursión de cola
-
-Ejemplo:
-
-```Scala
-factorial(5)
-```
-
-### Paso 1: Llamada inicial
-
-```Scala
-loop(5, 1)
-```
-
-### Paso 2: Primera iteración
-
-```Scala
-loop(4, 5)   // acumulador = 1 * 5
-```
-
-### Paso 3: Segunda iteración
-
-```Scala
-loop(3, 20)  // acumulador = 5 * 4
-```
-
-### Paso 4: Tercera iteración
-
-```Scala
-loop(2, 60)  // acumulador = 20 * 3
-```
-
-### Paso 5: Cuarta iteración
-
-```Scala
-loop(1, 120) // acumulador = 60 * 2
-```
-
-### Paso 6: Caso base
-
-```Scala
-return 120
-```
-
----
-
-## Diferencia con recursión normal
-
-* En **recursión normal** cada llamada queda en la pila esperando a que termine la siguiente, lo que puede causar desbordamiento si `n` es muy grande.
-* En **recursión de cola**, el compilador transforma el proceso en un **bucle optimizado**, por lo que no se guarda cada llamada en la pila y el algoritmo puede ejecutarse para valores muy grandes sin problema.
-
----
-
-## Ejemplo de uso
-
-```Scala
-val resultado = factorial(5)
-println(resultado)  // 120
-```
-
-El resultado de `factorial(5)` es `120`.
-
-
-## Diagrama de llamados de pila con recursión de cola
+Así se conserva el orden original de las parejas aunque la ejecución de las
+ramas paralelas no tenga un orden temporal fijo.
 
 ```mermaid
-sequenceDiagram
-    participant Main as factorial(5)
-    participant L1 as loop(5, 1)
-    participant L2 as loop(4, 5)
-    participant L3 as loop(3, 20)
-    participant L4 as loop(2, 60)
-    participant L5 as loop(1, 120)
-
-    Main->>L1: llamada inicial
-    L1->>L2: tail call con (4, 5)
-    L2->>L3: tail call con (3, 20)
-    L3->>L4: tail call con (2, 60)
-    L4->>L5: tail call con (1, 120)
-    L5-->>Main: return 120
+flowchart TD
+    A["similitudesPar(p0..p4, corte=2)"] --> B["similitudesPar(p0..p1)"]
+    A --> C["similitudesPar(p2..p4)"]
+    B --> D["similitudes secuenciales de p0, p1"]
+    C --> E["similitudesPar(p2)"]
+    C --> F["similitudesPar(p3..p4)"]
+    E --> G["similitud secuencial de p2"]
+    F --> H["similitudes secuenciales de p3, p4"]
+    D --> I["concatenar en orden"]
+    G --> I
+    H --> I
 ```
 
+## `for` con `yield`
 
+`parejas` usa dos generadores y produce una colección nueva:
+
+```scala
+for {
+  i <- 0 until n
+  j <- i + 1 until n
+} yield (i, j)
+```
+
+Conceptualmente equivale a `flatMap` sobre los valores de `i` y `map` sobre
+los valores de `j`; los rangos vacíos producen el vector vacío para `n <= 1`.
+En `parejasCandidatas`, el `for` anidado se ejecuta por cada conjunto de
+documentos y el filtro `if i < j` elimina las parejas diagonales e invertidas.
+Después, `distinct` quita repeticiones ocasionadas por fragmentos compartidos
+y `sorted` fija el orden.
+
+## Límite del proceso
+
+La recursión de `similitudesPar` termina para cualquier valor de `corte`: cuando
+hay más de una pareja, ambas mitades son estrictamente menores; cuando queda
+una o ninguna, el guard `ps.length <= 1` detiene la recursión. Un corte no
+positivo sigue terminando, pero puede crear una tarea por pareja y resulta
+ineficiente.
