@@ -148,6 +148,25 @@ class SimilitudParTest extends AnyFunSuite {
     assert(similitudesPar(hs, ps, 2) == esperado)
     assert(similitudesPar(hs, ps, 100) == esperado)
   }
+
+  test("similitudesPar: divide parejas impares y conserva el orden recibido") {
+    val hs: Vector[Huella] = Vector(
+      Set(Vector("a"), Vector("b")),
+      Set(Vector("a"), Vector("c")),
+      Set(Vector("b"), Vector("c")),
+      Set.empty
+    )
+    val ps: Vector[Pareja] = Vector((2, 3), (0, 1), (0, 2), (1, 2), (0, 3))
+    val esperado: Vector[Medicion] = Vector(
+      (2, 3, 0.0),
+      (0, 1, 1.0 / 3.0),
+      (0, 2, 1.0 / 3.0),
+      (1, 2, 1.0 / 3.0),
+      (0, 3, 0.0)
+    )
+
+    assert(similitudesPar(hs, ps, 2) == esperado)
+  }
   
   // Tests Nuevos de fusionar
   
