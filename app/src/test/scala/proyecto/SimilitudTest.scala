@@ -15,6 +15,9 @@ import Similitud._
  */
 @RunWith(classOf[JUnitRunner])
 class SimilitudTest extends AnyFunSuite {
+  private val a = Vector("a")
+  private val b = Vector("b")
+  private val hs: Vector[Huella] = Vector(Set(a), Set(a, b), Set(b), Set(a))
 
   val eps = 1e-9
 
@@ -328,6 +331,11 @@ class SimilitudTest extends AnyFunSuite {
     assert(ranking(ms, 0.0, -2).isEmpty)
   }
 
+  test("ranking: un empate en la última plaza se resuelve por posición") {
+    val ss: Vector[Medicion] = Vector((1, 3, 0.5), (0, 2, 0.5), (1, 2, 0.8))
+    assert(ranking(ss, 0.5, 2) == Vector((1, 2, 0.8), (0, 2, 0.5)))
+  }
+
   // Test detectarDirecto
   test("detectarDirecto: un corpus vacío no produce resultados") {
     val c: Corpus = Vector.empty
@@ -434,5 +442,10 @@ class SimilitudTest extends AnyFunSuite {
       detectarConIndice(c, 2, 0.15, 10) ==
       detectarDirecto(c, 2, 0.15, 10)
     )
+  }
+
+  test("detectarConIndice: con umbral cero también entran parejas disjuntas") {
+    val corpus: Corpus = Vector(("x", a), ("y", b))
+    assert(detectarConIndice(corpus, 1, 0.0, 1) == Vector((0, 1, 0.0)))
   }
 }

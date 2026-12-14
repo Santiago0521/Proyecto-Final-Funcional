@@ -1,16 +1,39 @@
 # Informe de procesos
 
-## Alcance y funciones recursivas
+## Ventanas por recursión de cola
 
-En la implementación actual, `fragmentos` usa `Vector.sliding(k)` y no hace
-llamadas recursivas explícitas. Por eso no existe una pila recursiva propia que
-desplegar para esa función. El enunciado pide resolverla recursivamente; esta
-implementación obtiene las ventanas correctas, pero no cumple ese requisito de
-estilo.
+Para `fragmentos(Vector("a","b","c"),2)`, el límite del último inicio es $3-2=1$.
+Si $k\le 0$ o $t<k$, la función externa entrega el vector vacío directamente.
+En otro caso, cada llamada añade una ventana y avanza una posición.
 
-La función recursiva del código del proyecto es `similitudesPar`: divide el
-vector de parejas hasta que cada subproblema tiene a lo sumo `corte` elementos.
-La traza siguiente usa cinco parejas y `corte = 2`.
+| Paso | Marco activo de recorrer | Acción | Pendiente |
+|---|---|---|---|
+| 0 | Ninguno | fragmentos inicia recorrer(0, vacío) | entregar el resultado |
+| 1 | i = 0, acc = [] | slice(0,2) toma ab | sustituir el marco |
+| 2 | i = 1, acc = [ab] | slice(1,3) toma bc | sustituir el marco |
+| 3 | i = 2, acc = [ab,bc] | 2 supera 1 | devolver acc |
+| 4 | Ninguno | fragmentos devuelve [[a,b],[b,c]] | nada |
+
+Aquí ab abrevia el vector de dos palabras. La última expresión recursiva
+no deja operaciones pendientes. El compilador comprueba la optimización con
+`@tailrec`. El espacio de pila del auxiliar es constante aunque crezca la salida.
+
+```mermaid
+flowchart TD
+ A["fragmentos con k = 2"] --> B["i = 0, acumulador vacío"]
+ B --> C["i = 1, una ventana ab"]
+ C --> D["i = 2, dos ventanas ab y bc"]
+ D --> E["Devolver el acumulador"]
+```
+
+## Funciones de orden superior
+
+`huellas` usa `map` para conservar una salida por posición. En el índice,
+el primer `foldLeft` lleva el mapa de documentos procesados y el segundo
+agrega cada fragmento del documento actual. Si se leen {a,b} y {b}, el mapa
+pasa de vacío a a ↦ {0}, luego incorpora b ↦ {0} y termina con b ↦ {0,1}
+sin perder a. Cada actualización devuelve otro mapa. En el ranking, `filter`
+decide admisión y `sortBy` recibe una función que calcula la clave de orden.
 
 ## Traza de `similitudesPar`
 
@@ -36,39 +59,38 @@ temporal exacto de los hilos.
 | 4 | retorno a la llamada de 3 elementos | concatena 3A y 3B | mediciones de `p2..p4` |
 | 5 | retorno a la llamada inicial | concatena 2A y 2B | mediciones de `p0..p4` |
 
-Durante el despliegue conceptual, la pila queda así:
+Para concretar la traza, sean las huellas $\{a\},\{a,b\},\{b\},\varnothing$
+y las parejas, en orden, $(0,1),(0,2),(0,3),(1,2),(2,3)$. Cada $m_i$ conserva
+la pareja $p_i$ y añade su similitud. La secuencia de valores es
+$[1/2,0,0,1/2,0]$.
 
-```text
-similitudesPar(p0..p4)
-├── similitudesPar(p0..p1) -> similitudes(p0..p1)
-└── similitudesPar(p2..p4)
-    ├── similitudesPar(p2) -> similitudes(p2)
-    └── similitudesPar(p3..p4) -> similitudes(p3..p4)
-```
+Una ejecución posible tiene las siguientes pilas lógicas por rama, de raíz a
+hoja. R es la llamada inicial, A la izquierda, B la derecha y C y D las hijas
+de B. La planificación física puede alternar las ramas.
 
-Al completarse las hojas, las concatenaciones ocurren de abajo hacia arriba:
-
-```text
-Vector(p0, p1) ++ (Vector(p2) ++ Vector(p3, p4))
-= Vector(p0, p1, p2, p3, p4)
-```
-
-Así se conserva el orden original de las parejas aunque la ejecución de las
-ramas paralelas no tenga un orden temporal fijo.
+| Paso | Rama inicial | Rama B | Rama D | Resultado disponible |
+|---|---|---|---|---|
+| 1 | R | — | — | se agenda B |
+| 2 | R / A | B | — | B agenda D |
+| 3 | R / A / similitudes | B / C / similitudes | D / similitudes | hojas activas |
+| 4 | R espera B | B espera D | D | A produce m0,m1 y C produce m2 |
+| 5 | R espera B | B | — | D entrega m3,m4 |
+| 6 | R | — | — | B entrega m2,m3,m4 |
+| 7 | — | — | — | R entrega las cinco mediciones en orden |
 
 ```mermaid
 flowchart TD
-    A["similitudesPar(p0..p4, corte=2)"] --> B["similitudesPar(p0..p1)"]
-    A --> C["similitudesPar(p2..p4)"]
-    B --> D["similitudes secuenciales de p0, p1"]
-    C --> E["similitudesPar(p2)"]
-    C --> F["similitudesPar(p3..p4)"]
-    E --> G["similitud secuencial de p2"]
-    F --> H["similitudes secuenciales de p3, p4"]
-    D --> I["concatenar en orden"]
-    G --> I
-    H --> I
+ R["R, cinco parejas"] --> A["A, dos"]
+ R --> B["B, tres"]
+ B --> C["C, una"]
+ B --> D["D, dos"]
+ C --> F["B reúne m2 a m4"]
+ D --> F
+ A --> G["R reúne m0 a m4"]
+ F --> G
 ```
+
+Las concatenaciones pendientes impiden que esta recursión sea de cola.
 
 ## `for` con `yield`
 

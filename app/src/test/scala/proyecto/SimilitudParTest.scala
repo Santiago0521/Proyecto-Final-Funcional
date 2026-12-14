@@ -13,6 +13,10 @@ import SimilitudPar._
  */
 @RunWith(classOf[JUnitRunner])
 class SimilitudParTest extends AnyFunSuite {
+  private val a: Fragmento = Vector("sol")
+  private val b: Fragmento = Vector("mar")
+  private val c: Fragmento = Vector("luz")
+  private val hs: Vector[Huella] = Vector(Set(a), Set(a, b), Set(b), Set(a))
 
   val c1: Corpus = Vector(
     ("d0", Vector("el", "gato", "duerme", "en", "el", "sofa")),
@@ -168,13 +172,84 @@ class SimilitudParTest extends AnyFunSuite {
     assert(similitudesPar(hs, ps, 2) == esperado)
   }
   
-  // Tests Nuevos de fusionar
-  
+  test("similitudesPar: divide dos mediciones con resultados extremos") {
+    assert(similitudesPar(hs, Vector((0, 3), (0, 2)), 1) ==
+      Vector((0, 3, 1.0), (0, 2, 0.0)))
+  }
 
+  test("similitudesPar: conserva una pareja solicitada dos veces") {
+    assert(similitudesPar(hs, Vector((1, 2), (0, 3), (1, 2)), 1) ==
+      Vector((1, 2, 0.5), (0, 3, 1.0), (1, 2, 0.5)))
+  }
+
+  test("similitudesPar: longitud igual al corte mantiene el orden de entrada") {
+    assert(similitudesPar(hs, Vector((2, 3), (0, 1), (1, 3)), 3) ==
+      Vector((2, 3, 0.0), (0, 1, 0.5), (1, 3, 0.5)))
+  }
+
+  test("similitudesPar: una huella vacía entre huellas no vacías") {
+    val otras: Vector[Huella] = Vector(Set(a), Set.empty, Set(a))
+    assert(similitudesPar(otras, Vector((0, 1), (0, 2), (1, 2)), 2) ==
+      Vector((0, 1, 0.0), (0, 2, 1.0), (1, 2, 0.0)))
+  }
+
+  // Tests Nuevos de fusionar
+    test("fusionar: incorpora un mapa completo si el primero está vacío") {
+    val der: Indice = Map(a -> Set(2, 4), b -> Set(3))
+    assert(fusionar(Map.empty, der) == Map(a -> Set(2, 4), b -> Set(3)))
+  }
+
+  test("fusionar: conserva claves disjuntas aunque los documentos coincidan") {
+    val izq: Indice = Map(a -> Set(0, 1))
+    val der: Indice = Map(b -> Set(1, 2))
+    assert(fusionar(izq, der) == Map(a -> Set(0, 1), b -> Set(1, 2)))
+  }
+
+  test("fusionar: un documento en ambos conjuntos se registra una vez") {
+    val izq: Indice = Map(a -> Set(0, 3))
+    val der: Indice = Map(a -> Set(3, 5))
+    assert(fusionar(izq, der) == Map(a -> Set(0, 3, 5)))
+  }
+
+  test("fusionar: combinar dos índices idénticos mantiene todas las asociaciones") {
+    val idx: Indice = Map(a -> Set(1, 2), b -> Set(2, 5))
+    assert(fusionar(idx, idx) == Map(a -> Set(1, 2), b -> Set(2, 5)))
+  }
+
+  test("fusionar: combina dos claves comunes y conserva una exclusiva") {
+    val izq: Indice = Map(a -> Set(0), b -> Set(1))
+    val der: Indice = Map(a -> Set(2), b -> Set(2, 3), c -> Set(4))
+    val esperado: Indice = Map(a -> Set(0, 2), b -> Set(1, 2, 3), c -> Set(4))
+    assert(fusionar(izq, der) == esperado)
+  }
   
   // Tests Nuevos de indiceInvertidoPar
+    test("indiceInvertidoPar: un documento queda en la posición cero") {
+    val hs: Vector[Huella] = Vector(Set(a, b))
+    assert(indiceInvertidoPar(hs) == Map(a -> Set(0), b -> Set(0)))
+  }
 
+  test("indiceInvertidoPar: preserva los huecos de huellas vacías") {
+    val hs: Vector[Huella] = Vector(Set.empty, Set(a), Set.empty, Set(b))
+    assert(indiceInvertidoPar(hs) == Map(a -> Set(1), b -> Set(3)))
+  }
 
+  test("indiceInvertidoPar: la mitad derecha de cinco empieza en dos") {
+    val hs: Vector[Huella] = Vector(Set(a), Set(a), Set(b), Set(c), Set(b))
+    val esperado: Indice = Map(a -> Set(0, 1), b -> Set(2, 4), c -> Set(3))
+    assert(indiceInvertidoPar(hs) == esperado)
+  }
+
+  test("indiceInvertidoPar: reúne un fragmento presente en las dos mitades") {
+    val hs: Vector[Huella] = Vector(Set(a), Set(b), Set(a, b), Set(a))
+    assert(indiceInvertidoPar(hs) == Map(a -> Set(0, 2, 3), b -> Set(1, 2)))
+  }
+
+  test("indiceInvertidoPar: huellas idénticas conservan las tres posiciones") {
+    val hs: Vector[Huella] = Vector.fill(3)(Set(a, c))
+    val esperado: Indice = Map(a -> Set(0, 1, 2), c -> Set(0, 1, 2))
+    assert(indiceInvertidoPar(hs) == esperado)
+  }
 
   // Tests Nuevos de detectarDirectoPar
   test("detectarDirectoPar: un corpus vacío no produce resultados") {
@@ -287,5 +362,11 @@ class SimilitudParTest extends AnyFunSuite {
       detectarConIndicePar(c, 2, 0.15, 10, 1) ==
       detectarDirectoPar(c, 2, 0.15, 10, 1)
     )
+  }
+
+  test("detectarConIndicePar: con umbral cero completa el tope tras un positivo") {
+  val corpus: Corpus = Vector(("x", a), ("y", b), ("z", a))
+  assert(detectarConIndicePar(corpus, 1, 0.0, 2, 1) ==
+    Vector((0, 2, 1.0), (0, 1, 0.0)))
   }
 }

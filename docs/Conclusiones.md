@@ -8,12 +8,13 @@ pero al combinar el índice con el paralelismo la mejora frente al índice solo
 fue de 23%. Una vez descartadas la mayoría de comparaciones, la construcción
 del índice y la generación secuencial de candidatas adquieren más peso.
 
-Si se retomara el diseño, se empezaría validando umbrales extremos y midiendo
-cada etapa por separado antes de elegir una estrategia paralela. En particular,
-el detector con índice no conserva la equivalencia con el directo para umbral
-cero, y `fragmentos` usa `sliding` aunque el enunciado pide recursión explícita.
-También se deben ampliar las pruebas para alcanzar cinco casos propios por
-cada función: la suite actual todavía no cubre ese mínimo en varias funciones.
+El resultado que merece más atención es que construir el índice en paralelo
+tomó más tiempo en los cuatro tamaños, aunque el detector completo con índice
+sí mejoró desde 200 documentos en los tamaños ensayados. En una nueva versión
+mediríamos por separado el desplazamiento, la fusión y la extracción de
+candidatas antes de repartir más trabajo. Las cifras corresponden a la versión
+con ventanas generadas por `sliding`. Queda por medir cuánto cambia el costo
+al construirlas por recursión de cola.
 
 No se puede fijar un máximo de documentos a partir de las instancias probadas:
 solo se midieron hasta 400 documentos y 500 palabras por documento. El enfoque

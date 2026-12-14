@@ -73,7 +73,7 @@ object Similitud {
    */
   def normalizar(texto: String): Vector[String] = 
     texto.toLowerCase(java.util.Locale.ROOT)
-      .split("[^\\p{L}\\p{N}]+")
+      .split("[^\\p{L}\\p{Nd}]+")
       .filter(_.nonEmpty)
       .toVector   
   
@@ -82,9 +82,15 @@ object Similitud {
    * Los t - k + 1 fragmentos de k palabras consecutivas, en el orden en que
    * aparecen; el vector vacío si el documento tiene menos de k palabras.
    */
-  def fragmentos(ts: Vector[String], k: Int): Vector[Fragmento] = 
+  def fragmentos(ts: Vector[String], k: Int): Vector[Fragmento] = {
+    @scala.annotation.tailrec
+    def recorrer(i: Int, acc: Vector[Fragmento]): Vector[Fragmento] =
+      if (i > ts.length - k) acc
+      else recorrer(i + 1, acc :+ ts.slice(i, i + k))
+
     if (k <= 0 || ts.length < k) Vector.empty
-    else ts.sliding(k).map(_.toVector).toVector
+    else recorrer(0, Vector.empty)
+  }
 
   /** El conjunto de fragmentos del documento: un repetido cuenta una vez. */
   def huella(d: Documento, k: Int): Huella = 
@@ -165,13 +171,16 @@ object Similitud {
                         ranking(ss, umbral, p)
                       }
 
-  /** Solución con índice: compara solo las parejas candidatas. */
+  /** Solución con índice: para umbral positivo compara solo candidatas. */
   def detectarConIndice(c: Corpus, k: Int, umbral: Double,
                         p: Int): Vector[Medicion] = {
-                          val hs = huellas(c, k)
-                          val idx = indiceInvertido(hs)
-                          val ps = parejasCandidatas(idx)
-                          val ss = similitudes(hs, ps)
-                          ranking(ss, umbral, p)
-                        }
+    if (umbral == 0.0) detectarDirecto(c, k, umbral, p)
+    else {
+      val hs = huellas(c, k)
+      val idx = indiceInvertido(hs)
+      val ps = parejasCandidatas(idx)
+      val ss = similitudes(hs, ps)
+      ranking(ss, umbral, p)
+    }
+  }
 }

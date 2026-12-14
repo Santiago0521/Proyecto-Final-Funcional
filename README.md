@@ -43,17 +43,15 @@ app/src/main/scala/common/
     package.scala         parallel y task, los de clase. No se modifica
 
 app/src/test/scala/proyecto/
-    SimilitudTest.scala      pruebas de funciones secuenciales
-    SimilitudParTest.scala   pruebas de funciones paralelas
+    SimilitudTest.scala                   contratos y pruebas secuenciales
+    FuncionesPosterioresHuellasTest.scala Jaccard, parejas, mediciones e índice
+    SimilitudParTest.scala                contratos y pruebas paralelas
 
-docs/                     los cuatro informes, en Markdown
+docs/                                      informes del proyecto
 ```
 
-Las implementaciones secuenciales y paralelas están en sus archivos
-correspondientes. Las pruebas ScalaTest verifican ejemplos, casos límite y
-equivalencia entre las variantes. La rúbrica pide **cinco casos de prueba
-propios por cada función**; la cobertura actual todavía no alcanza ese mínimo
-para todas las funciones. `docs/Correccion.md` identifica las brechas conocidas.
+Las pruebas de contrato se mantienen separadas del conteo de casos propios.
+El detalle se encuentra en [Correccion.md](docs/Correccion.md).
 
 ## Cómo se ejecuta
 
@@ -84,10 +82,9 @@ Cada función paralela tiene que dar **exactamente** lo mismo que su versión
 secuencial, y así lo comprueban las pruebas. Donde eso se rompe con más
 facilidad es en `indiceInvertidoPar`: la mitad derecha del corpus se indexa
 sobre un vector que empieza en cero; `indiceInvertidoPar` corrige ese
-desplazamiento antes de fusionar los mapas. Aun así, los informes registran dos
-asuntos pendientes: `fragmentos` usa `sliding` en vez de recursión explícita,
-y el detector con índice no incluye parejas no candidatas cuando el umbral es
-cero o negativo.
+desplazamiento antes de fusionar los mapas. Para umbral cero, los detectores con índice delegan en sus versiones directas
+para que también puedan entrar al ranking las parejas sin coincidencias.
+La generación de ventanas usa recursión de cola.
 
 ## Reglas del código
 

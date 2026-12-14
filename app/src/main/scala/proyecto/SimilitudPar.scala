@@ -90,14 +90,16 @@ object SimilitudPar {
                           ranking(ss, umbral, p)
                          }
 
-  /** La solución con índice, con las tres etapas en paralelo. */
+  /** La solución con índice, para umbral cero delega en la directa paralela. */
   def detectarConIndicePar(c: Corpus, k: Int, umbral: Double, p: Int,
                            corte: Int): Vector[Medicion] = {
-                            val hs = huellasPar(c, k)
-                            val idx = indiceInvertidoPar(hs)
-                            val ps = parejasCandidatas(idx)
-                            val ss = similitudesPar(hs, ps, corte)
-
-                            ranking(ss, umbral, p)
-                           }
+    if (umbral == 0.0) detectarDirectoPar(c, k, umbral, p, corte)
+    else {
+      val hs = huellasPar(c, k)
+      val idx = indiceInvertidoPar(hs)
+      val ps = parejasCandidatas(idx)
+      val ss = similitudesPar(hs, ps, corte)
+      ranking(ss, umbral, p)
+    }
+  }
 }

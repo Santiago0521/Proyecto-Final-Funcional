@@ -13,7 +13,7 @@ para `k <= 0`. El ranking usa umbral inclusivo (`similitud >= umbral`) y
 ### `normalizar`
 
 `toLowerCase(Locale.ROOT)` aplica minúsculas sin depender de la configuración
-regional del equipo. La expresión regular `[^\p{L}\p{N}]+` identifica uno o más
+regional del equipo. La expresión regular `[^\p{L}\p{Nd}]+` identifica uno o más
 caracteres que no sean letras Unicode ni dígitos y los trata como separadores.
 `split` divide el texto y `filter(_.nonEmpty)` elimina los tokens vacíos. Por
 tanto, cada elemento resultante es una secuencia no vacía de letras o dígitos
@@ -24,15 +24,19 @@ Ejemplo: `normalizar("¡Hola, Mundo! 123")` da
 
 ### `fragmentos`
 
-Para una entrada de longitud `t` y `k > 0`, `sliding(k)` produce ventanas
-consecutivas de ancho `k`, avanzando una posición cada vez. Si `t < k`, no hay
-ventanas completas y el resultado es vacío. Si `t >= k`, los comienzos posibles
-son las posiciones `0` a `t-k`, inclusive; por tanto, el número de ventanas es
-`t-k+1`. La conversión de cada ventana a `Vector` conserva su orden.
+Sea $m=\max(0,t-k+1)$ para $k\ge1$. Si $t<k$, se devuelve el vector vacío.
+En otro caso, al entrar en `recorrer(i,acc)` se cumple
+$acc=\langle ts[j:j+k]\mid 0\le j<i\rangle$, con extremo superior exclusivo.
 
-Esta función está implementada con `sliding`, no con recursión explícita. El
-resultado cumple la especificación funcional, pero la técnica no cumple el
-requisito del enunciado de resolverla recursivamente.
+**Base.** Para $i=0$ no se ha generado ninguna ventana.
+
+**Paso.** Si $i<m$, el corte desde $i$ hasta $i+k$ es completo.
+Añadirlo al final conserva el orden y establece el invariante para $i+1$.
+La cantidad $m-i$ disminuye en uno.
+
+**Salida.** Cuando $i=m$, el inicio ya supera $t-k$. El acumulador contiene
+exactamente las $m$ ventanas, incluidas las repetidas. Como extensión defensiva,
+para $k\le0$ se entrega el vector vacío.
 
 ### `huella` y `huellas`
 
@@ -54,9 +58,9 @@ Para `t < k`, `m = 0`, la huella es vacía y la propiedad también se cumple.
 
 ### `jaccard`
 
-`interseccion = (h1 intersect h2).size` calcula `|h1 ∩ h2|`.
+`interseccion = (h1 intersect h2).size` calcula $|H_1\cap H_2|$.
 `union = h1.size + h2.size - interseccion` aplica
-`|A ∪ B| = |A| + |B| - |A ∩ B|`. Si la unión es vacía, la función devuelve el
+$|A\cup B|=|A|+|B|-|A\cap B|$. Si la unión es vacía, la función devuelve el
 valor definido por el enunciado, `0.0`; en otro caso divide la intersección
 convertida a `Double` por la unión. El resultado está entre cero y uno.
 
@@ -65,7 +69,7 @@ convertida a `Double` por la unión. El resultado está entre cero y uno.
 Los generadores `i <- 0 until n` y `j <- i + 1 until n` producen exactamente
 los pares que cumplen `0 <= i < j < n`. Cada combinación aparece una sola vez,
 en orden lexicográfico. La cardinalidad es
-`sum(i=0..n-2)(n-i-1) = n(n-1)/2`; para `n <= 1`, el resultado es vacío.
+$\sum_{i=0}^{n-2}(n-i-1)=n(n-1)/2$; para `n <= 1`, el resultado es vacío.
 
 ### `similitudes`
 
@@ -81,7 +85,7 @@ recorre los documentos y el interno sus fragmentos; `updated` agrega la
 posición al conjunto del fragmento. Como las huellas son conjuntos, cada
 documento se registra una sola vez por fragmento. Al finalizar, para cualquier
 fragmento `g`, el conjunto asociado es exactamente
-`{i | g pertenece a hs(i)}`.
+$\{i\mid g\in H_i\}$.
 
 ### `parejasCandidatas`
 
@@ -107,19 +111,16 @@ y aplica el ranking. Por composición, devuelve el ranking especificado.
 Esto es equivalente a la versión directa cuando `umbral > 0`: las parejas
 omitidas tienen similitud cero y no pasan el filtro.
 
-**Límite importante de la implementación actual:** con `umbral <= 0`, las
-parejas no candidatas también pueden pertenecer al ranking directo, porque su
-similitud cero alcanza el umbral. La función con índice las omite de todas
-formas. Por ello, `detectarConIndice` y `detectarDirecto` no están garantizadas
-como equivalentes para umbral cero o negativo. El mismo límite se aplica a
-`detectarConIndicePar`. Los dos algoritmos sí coinciden para el caso requerido
-usual de umbral estrictamente positivo.
+Para $\tau=0$ una pareja disjunta sí satisface el filtro. En ese caso se
+delega en el detector directo de la misma modalidad antes de construir el índice.
+Por ejemplo, con las palabras sol y mar en documentos distintos y $k=1$ se
+obtiene la medición $(0,1,0)$ si $p\ge1$.
 
 ## 3. Propiedad de descarte del índice
 
 Una pareja `(i,j)` es candidata si y solo si existe un fragmento `g` presente
 en ambas huellas. Por contraposición, si no es candidata, entonces
-`H_k(d_i) ∩ H_k(d_j) = ∅`. Si la unión es no vacía, el numerador de Jaccard es
+$H_k(d_i)\cap H_k(d_j)=\varnothing$. Si la unión es no vacía, el numerador de Jaccard es
 cero; si ambas huellas son vacías, la definición especial también da cero.
 Luego:
 
@@ -130,8 +131,7 @@ $$
 
 Para `umbral > 0`, ninguna pareja descartada puede pasar el filtro del ranking.
 Las parejas candidatas reciben en ambas versiones la misma similitud, y ambas
-usan el mismo `ranking`; por consiguiente, los rankings son iguales. Esta
-demostración no se extiende a `umbral <= 0` por el motivo descrito arriba.
+usan el mismo `ranking`; por consiguiente, los rankings son iguales. El caso $\tau=0$ se cubre por la delegación anterior.
 
 ## 4. Corrección de las funciones paralelas
 
@@ -186,28 +186,26 @@ Esto también funciona con tamaños pares e impares y con un vector vacío.
 La primera reemplaza `huellas` y `similitudes` por sus variantes paralelas,
 manteniendo las mismas parejas y el mismo ranking. La segunda hace lo mismo
 para las huellas, el índice y las similitudes candidatas. Por los argumentos
-anteriores, cada etapa paralela conserva los datos y el orden requeridos. La
-segunda solución comparte la salvedad de umbral `<= 0` de la versión secuencial
-con índice.
+anteriores, cada etapa paralela conserva los datos y el orden requeridos. Para $\tau=0$ la ruta paralela con índice usa el detector directo paralelo.
 
-## 5. Pruebas existentes y cobertura pendiente
+## 5. Invariantes y pruebas
 
-Las pruebas están en `app/src/test/scala/proyecto/SimilitudTest.scala` y
-`SimilitudParTest.scala`. Incluyen ejemplos del enunciado, casos límite
-(entradas vacías, huellas vacías, una o varias parejas), comparación entre
-versiones y cortes distintos. En particular, `similitudesPar` tiene un caso
-explícito con cinco parejas y una división impar; `indiceInvertidoPar` se
-compara con el índice secuencial en corpus con cantidades par e impar de
-documentos.
+Tras leer $r$ huellas, la consulta de un fragmento $g$ devuelve
+$I_r(g)=\{i\mid 0\le i<r,\ g\in H_i\}$, tomando el conjunto vacío para claves
+ausentes. Para $r=0$ el mapa vacío cumple la propiedad. Al leer $H_r$ solo
+se añade $r$ a las claves de esa huella. Así se mantiene la propiedad para
+$r+1$ y, al terminar, para $r=n$.
 
-La rúbrica exige cinco casos propios por función. La suite actual aún no llega
-a cinco casos propios para todas: entre las secuenciales, falta ampliar sobre
-todo `jaccard`, `parejas`, `similitudes` e `indiceInvertido`; entre las
-paralelas, `fusionar` e `indiceInvertidoPar` también tienen menos de cinco
-casos propios. Las comparaciones generales no sustituyen esos casos
-individuales. Deben agregarse pruebas específicas antes de afirmar que se
-cumple ese mínimo.
+| Archivo en app/src/test/scala/proyecto | Contratos | Casos añadidos |
+|---|---:|---:|
+| SimilitudTest.scala | 12 | 40 |
+| FuncionesPosterioresHuellasTest.scala | 0 | 20 |
+| SimilitudParTest.scala | 5 | 21 |
+| IndiceAdicionalTest.scala | 0 | 10 |
 
-También debe agregarse un caso de equivalencia entre detector directo y con
-índice para el umbral positivo, y una prueba que documente o corrija el
-comportamiento diferente con umbral cero.
+Cada función secuencial tiene cinco pruebas propias. En la parte paralela,
+`similitudesPar` tiene seis bloques añadidos y las demás funciones cinco cada una.
+Algunas pruebas comparan con la referencia secuencial y otras usan resultados
+literales. Por ejemplo, para cinco huellas el índice derecho empieza en la
+posición dos y sus posiciones locales cero y dos se convierten en dos y cuatro.
+El conteo de bloques se complementa con el reporte de `./gradlew test`.

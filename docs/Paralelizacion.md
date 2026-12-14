@@ -19,7 +19,16 @@ deduplicar y ordenar candidatas no se reparte. La implementación paralela del
 índice también construye solo dos índices parciales y los fusiona; no paraleliza
 la enumeración de parejas candidatas.
 
+La enumeración de parejas se mantiene secuencial para conservar una sola
+secuencia ordenada sin coordinar particiones. En las candidatas hay que quitar
+duplicados entre claves y en el ranking resolver un orden global. Son decisiones
+de diseño que podrían revisarse midiendo el costo de combinar resultados.
+
 ## Condiciones de medición
+
+Estas tablas documentan la versión con `sliding` del commit `8de8cd6`.
+El cambio a ventanas recursivas afecta las huellas y puede modificar los
+tiempos totales. Las cifras siguientes son una referencia histórica.
 
 | Parámetro | Valor |
 |---|---|
@@ -59,7 +68,7 @@ aceleración si la fase es relativamente pequeña o su combinación es costosa.
 ## Tabla 1: solución directa secuencial y paralela
 
 La aceleración porcentual de esta tabla es el porcentaje de tiempo ahorrado:
-`100 * (1 - T_paralela / T_secuencial)`.
+$100(1-T_p/T_s)$.
 
 | Docs `n` | Secuencial (ms) | Paralela (ms) | Tiempo ahorrado (%) |
 |---:|---:|---:|---:|
@@ -143,7 +152,7 @@ cae dentro del rango informativo en este experimento.
 ## Comparación y ley de Amdahl
 
 Para el detector directo con 400 documentos, el tiempo medido da
-`S = T_secuencial / T_paralelo = 2168.135 / 527.958 = 4.11`. Con ocho
+$S=T_s/T_p=2168.135/527.958\approx4.11$. Con ocho
 procesadores disponibles, la fracción secuencial efectiva inferida por la ley
 de Amdahl es:
 
@@ -152,19 +161,30 @@ f = \frac{1/S - 1/8}{1 - 1/8} \approx 0.135.
 $$
 
 El techo idealizado correspondiente sería
-`S_max = 1/f ≈ 7.4`. Es una estimación efectiva derivada del tiempo observado,
+$S_{\max}=1/f\approx7.4$. Es una estimación efectiva derivada del tiempo observado,
 no una medición aislada de una única sección serial: incluye los costos no
 paralelizados y la sobrecarga del planificador. La aceleración observada, 4.11,
 queda debajo del techo ideal, como se espera.
 
 En la solución con índice de 400 documentos, el factor observado es
-`408.750 / 314.739 ≈ 1.30`, mucho menor. Al descartar más del 90% de las
+$408.750/314.739\approx1.30$, mucho menor. Al descartar más del 90% de las
 parejas, se reduce precisamente el trabajo caro que `similitudesPar` divide.
-En cambio, la generación y deduplicación de candidatas, la creación/fusión de
+En cambio, la generación y deduplicación de candidatas, el desplazamiento y la fusión de
 los mapas y el ranking quedan secuenciales. La fracción efectiva serial
 estimada para ese factor es aproximadamente 0.74, con un techo ideal de solo
 1.36; esto ilustra que las ganancias del índice y del paralelismo no se
 acumulan linealmente.
+
+## Ganancia conjunta
+
+Con 400 documentos el índice secuencial mejoró el tiempo directo por un
+factor $2168.135/408.750\approx5.30$. La combinación alcanzó
+$2168.135/314.739\approx6.89$ frente al directo secuencial. Tras el filtrado,
+el factor adicional fue solo $1.30$. En particular, construir el índice en
+paralelo costó 183.091 ms frente a 117.365 ms en secuencial. La creación de
+mapas parciales se reparte, pero el desplazamiento y la fusión posteriores
+se hacen en serie. No se midieron por separado todas las fases, por lo que
+estos datos no permiten atribuir todo el costo residual a una sola de ellas.
 
 ## Limitaciones de esta evaluación
 
